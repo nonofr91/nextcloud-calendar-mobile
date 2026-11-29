@@ -1,7 +1,7 @@
 import { renderHook, act } from '@testing-library/react-native';
 import { useDeleteEvent, useCreateEvent } from '@/features/event/hooks/useMutateEvent';
 import { deleteEvent, putEvent, buildEventHref } from '@/services/nextcloud/caldav';
-import { insertEvents, removeWhere } from '@/database/eventWrites';
+import { insertEvents, removeWhere, eventExists } from '@/database/eventWrites';
 import { releasePending } from '@/database/pendingWrites';
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 
@@ -28,6 +28,7 @@ jest.mock('@/database/eventWrites', () => {
     shiftSeriesDates: jest.fn(),
     snapshotByBase: jest.fn(),
     restoreSeries: jest.fn(),
+    eventExists: jest.fn(async () => false),
   };
 });
 
@@ -50,6 +51,7 @@ jest.mock('@/ui/toast/ToastProvider', () => ({
 
 const mockedInsert = insertEvents as jest.MockedFunction<typeof insertEvents>;
 const mockedRemove = removeWhere as jest.MockedFunction<typeof removeWhere>;
+const mockedExists = eventExists as jest.MockedFunction<typeof eventExists>;
 const mockedDeleteEvent = deleteEvent as jest.MockedFunction<typeof deleteEvent>;
 const mockedPutEvent = putEvent as jest.MockedFunction<typeof putEvent>;
 const mockedRelease = releasePending as jest.MockedFunction<typeof releasePending>;
@@ -247,5 +249,132 @@ describe('useCreateEvent — undo de création', () => {
 
     expect(ok).toBe(false);
     expect(lastToast().type).toBe('error');
+  });
+
+  it('création classique → eventExists non consulté, undo proposé', async () => {
+    mockedPutEvent.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useCreateEvent(account, [calendar]));
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        calendarId: 'cal-1',
+        summary: 'Lunch',
+        dtstart: new Date('2026-03-10T12:00:00Z'),
+        dtend: new Date('2026-03-10T13:00:00Z'),
+        allDay: false,
+        attendees: [],
+        withTalkRoom: false,
+        organizerEmail: 'john@example.com',
+        organizerName: 'John',
+      });
+    });
+
+    expect(mockedExists).not.toHaveBeenCalled();
+    expect(lastToast().actionLabel).toBeTruthy();
+  });
+
+  it('réimport par UID existant (overwrite) → pas d\'undo proposé', async () => {
+    mockedExists.mockResolvedValueOnce(true);
+    mockedPutEvent.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useCreateEvent(account, [calendar]));
+
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.mutateAsync({
+        calendarId: 'cal-1',
+        summary: 'Imported',
+        dtstart: new Date('2026-03-10T12:00:00Z'),
+        dtend: new Date('2026-03-10T13:00:00Z'),
+        allDay: false,
+        attendees: [],
+        withTalkRoom: false,
+        organizerEmail: 'john@example.com',
+        organizerName: 'John',
+        uid: 'evt-1',
+      });
+    });
+
+    expect(ok).toBe(true);
+    expect(mockedExists).toHaveBeenCalledWith('acc-1', 'cal-1', 'evt-1');
+    const toast = lastToast();
+    expect(toast.type).toBe('success');
+    expect(toast.actionLabel).toBeUndefined();
+    expect(toast.onAction).toBeUndefined();
+  });
+
+  it('réimport dans un calendrier sans doublon → undo proposé', async () => {
+    mockedExists.mockResolvedValueOnce(false);
+    mockedPutEvent.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useCreateEvent(account, [calendar]));
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        calendarId: 'cal-1',
+        summary: 'Imported copy',
+        dtstart: new Date('2026-03-10T12:00:00Z'),
+        dtend: new Date('2026-03-10T13:00:00Z'),
+        allDay: false,
+        attendees: [],
+        withTalkRoom: false,
+        organizerEmail: 'john@example.com',
+        organizerName: 'John',
+        uid: 'evt-copy',
+      });
+    });
+
+    expect(lastToast().actionLabel).toBeTruthy();
+  });
+
+  it('undo de création → retrait local limité au calendrier cible', async () => {
+    mockedPutEvent.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useCreateEvent(account, [calendar]));
+
+    // UID explicite : scénario de copie importée dans un second calendrier
+    // (le même UID existe déjà dans un autre calendrier du compte).
+    await act(async () => {
+      await result.current.mutateAsync({
+        calendarId: 'cal-1',
+        summary: 'Lunch',
+        dtstart: new Date('2026-03-10T12:00:00Z'),
+        dtend: new Date('2026-03-10T13:00:00Z'),
+        allDay: false,
+        attendees: [],
+        withTalkRoom: false,
+        organizerEmail: 'john@example.com',
+        organizerName: 'John',
+        uid: 'copied-uid',
+      });
+    });
+
+    const toast = lastToast();
+    let capturedPredicate: ((e: CalendarEvent) => boolean) | undefined;
+    mockedRemove.mockImplementationOnce(async (_accountId, predicate) => {
+      capturedPredicate = predicate;
+      return [event];
+    });
+
+    await act(async () => {
+      await toast.onAction?.();
+    });
+
+    expect(capturedPredicate).toBeDefined();
+    const inTargetCalendar = {
+      ...event,
+      uid: 'copied-uid',
+      calendarId: 'cal-1',
+    };
+    const sameUidOtherCalendar = {
+      ...event,
+      uid: 'copied-uid',
+      calendarId: 'cal-2',
+    };
+    const occurrenceInTarget = {
+      ...event,
+      uid: 'copied-uid_occ_20260310',
+      calendarId: 'cal-1',
+    };
+    expect(capturedPredicate!(inTargetCalendar)).toBe(true);
+    expect(capturedPredicate!(occurrenceInTarget)).toBe(true);
+    expect(capturedPredicate!(sameUidOtherCalendar)).toBe(false);
   });
 });

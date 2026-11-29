@@ -59,7 +59,11 @@ function Toast({ type = 'info', message, actionLabel, onAction }: ToastProps) {
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
           hitSlop={8}
-          style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            styles.action,
+            { paddingHorizontal: spacing.xs },
+            pressed && { opacity: 0.7 },
+          ]}
         >
           <Typography variant="body2" weight="700" color={colors.primary}>
             {actionLabel}
@@ -85,7 +89,6 @@ const styles = StyleSheet.create({
   },
   action: {
     paddingVertical: 2,
-    paddingHorizontal: 4,
   },
 });
 

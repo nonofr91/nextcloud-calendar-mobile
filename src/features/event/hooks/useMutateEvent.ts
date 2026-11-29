@@ -13,6 +13,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useToast } from '@/ui/toast/ToastProvider';
 import i18n from '@/utils/i18n';
 import {
+  eventExists,
   insertEvents,
   patchByUid,
   removeWhere,
@@ -22,6 +23,7 @@ import {
   shiftSeriesDates,
 } from '@/database/eventWrites';
 import { releasePending } from '@/database/pendingWrites';
+import { enqueueForResource } from '@/services/shared/writeQueue';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
@@ -213,6 +215,11 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
       if (!calendar) return false;
 
       const uid = input.uid ?? Crypto.randomUUID();
+      // Un import réutilise l'UID d'un événement existant : l'écriture écrase
+      // alors la ressource serveur au lieu d'en créer une nouvelle. Pas d'undo
+      // par suppression dans ce cas — l'événement d'origine serait perdu.
+      const isOverwrite =
+        input.uid !== undefined && (await eventExists(account.id, calendar.id, uid));
       const optimistic = input.rrule
         ? expandOccurrences(uid, input, calendar, account)
         : [eventFromInput(uid, input, calendar, account)];
@@ -232,30 +239,37 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
 
         // Annuler la création = suppression de l'événement fraîchement créé.
         // Réinsertion locale si la suppression serveur échoue.
+        // Le retrait local est limité au calendrier cible : le même UID peut
+        // exister dans un autre calendrier (import), ces lignes ne sont pas
+        // concernées par la suppression serveur.
         showToast({
           type: 'success',
           message: i18n.t('event.created'),
-          actionLabel: i18n.t('common.undo'),
-          onAction: () => {
-            void (async () => {
-              const undoRemoved = await removeWhere(
-                account.id,
-                (e) => seriesBaseUid(e.uid) === uid,
-              );
-              const undoMarked = undoRemoved.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
-              try {
-                await deleteEvent(account, buildEventHref(calendar, uid));
-              } catch (error) {
-                await insertEvents(undoRemoved, { trackPending: false });
-                showToast({
-                  type: 'error',
-                  message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
-                });
-              } finally {
-                releasePending(undoMarked);
-              }
-            })();
-          },
+          ...(isOverwrite
+            ? {}
+            : {
+                actionLabel: i18n.t('common.undo'),
+                onAction: () => {
+                  void (async () => {
+                    const undoRemoved = await removeWhere(
+                      account.id,
+                      (e) => seriesBaseUid(e.uid) === uid && e.calendarId === calendar.id,
+                    );
+                    const undoMarked = undoRemoved.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+                    try {
+                      await deleteEvent(account, buildEventHref(calendar, uid));
+                    } catch (error) {
+                      await insertEvents(undoRemoved, { trackPending: false });
+                      showToast({
+                        type: 'error',
+                        message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+                      });
+                    } finally {
+                      releasePending(undoMarked);
+                    }
+                  })();
+                },
+              }),
         });
         return true;
       } catch (error) {
@@ -486,18 +500,23 @@ export function useDeleteEvent(account: Account) {
 
       const commit = async () => {
         try {
-          if (!event.isRecurring || scope === 'all') {
-            await deleteEvent(account, event.href);
-          } else {
-            const timezone = resolveTimezone(account);
-            const masterIcs = await fetchEventIcs(account, event.href);
-            if (scope === 'this') {
-              await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
-            } else if (scope === 'thisAndFollowing') {
-              const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-              await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
+          // Sérialisé par ressource : deux suppressions d'occurrences de la
+          // même série en fenêtre d'undo simultanée relisent chacune la série
+          // fraîche plutôt que d'écraser l'exdate de l'autre.
+          await enqueueForResource(`${account.id}|${event.href}`, async () => {
+            if (!event.isRecurring || scope === 'all') {
+              await deleteEvent(account, event.href);
+            } else {
+              const timezone = resolveTimezone(account);
+              const masterIcs = await fetchEventIcs(account, event.href);
+              if (scope === 'this') {
+                await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
+              } else if (scope === 'thisAndFollowing') {
+                const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
+                await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
+              }
             }
-          }
+          });
         } catch (error) {
           await insertEvents(removed, { trackPending: false });
           showToast({

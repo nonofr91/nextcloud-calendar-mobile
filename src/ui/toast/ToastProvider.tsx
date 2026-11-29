@@ -18,6 +18,8 @@ import Animated, {
   runOnJS,
 } from 'react-native-reanimated';
 
+import { useTheme } from 'expo-router';
+
 import Toast, { type ToastType } from '@/ui/components/Toast';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -62,6 +64,7 @@ interface ActiveToast extends ToastOptions {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<ActiveToast | null>(null);
   const insets = useSafeAreaInsets();
+  const { spacing } = useTheme();
   const reduceMotion = useSettingsStore((s) => s.reduceMotion);
 
   // gen identifie la génération de toast : toute nouvelle fenêtre l'incrémente,
@@ -208,7 +211,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           pointerEvents="box-none"
           style={[
             styles.overlay,
-            { bottom: insets.bottom + TAB_BAR_CLEARANCE },
+            {
+              bottom: insets.bottom + TAB_BAR_CLEARANCE,
+              left: spacing.lg,
+              right: spacing.lg,
+            },
           ]}
         >
           <GestureDetector gesture={pan}>
@@ -230,8 +237,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   overlay: {
     position: 'absolute',
-    left: 16,
-    right: 16,
     zIndex: 1000,
     elevation: 1000,
   },
