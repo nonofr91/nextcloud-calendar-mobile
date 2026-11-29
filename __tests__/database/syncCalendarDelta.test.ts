@@ -229,6 +229,24 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(batch).toHaveBeenCalled();
   });
 
+  it('first sync unchanged: writes nothing but the token (no delete/update/create)', async () => {
+    mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const same = makeRow('h1') as ReturnType<typeof makeRow> & { summary: string; color: string; allDay: boolean };
+    same.summary = 's';
+    same.color = '#fff';
+    same.allDay = false;
+    const { db, batch, prepareCreate } = makeDb({ calendarRow: noTokenRow(), eventRows: [same] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar);
+
+    expect(same.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(same.prepareUpdate).not.toHaveBeenCalled();
+    expect(prepareCreate).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenCalledTimes(1);
+  });
+
   it('first sync reconcile: refreshes in-window rows and stores the new token', async () => {
     mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
     mockFetchEvents.mockResolvedValue([evt('h1'), evt('h2')]);
@@ -240,9 +258,10 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(h1old.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(h1old.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(h1old.prepareUpdate).toHaveBeenCalled();
     expect(h3stale.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(prepareCreate).toHaveBeenCalledTimes(2);
+    expect(prepareCreate).toHaveBeenCalledTimes(1);
     expect(row.prepareUpdate).toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });

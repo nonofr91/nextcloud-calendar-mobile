@@ -545,15 +545,32 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 .query(Q.where('account_id', account.id), Q.where('calendar_id', calendar.id))
                 .fetch();
             const pending = pendingKeys();
+            const remoteByKey = new Map<string, CalendarEvent>();
+            for (const ev of fetched) {
+                remoteByKey.set(eventKey(ev.accountId, ev.calendarId, ev.uid), ev);
+            }
+            const claimedKeys = new Set<string>();
             for (const r of existing) {
                 if (pending.has(rowKey(r))) continue;
-                if (r.start < endMs && r.end > startMs) {
-                    ops.push(r.prepareMarkAsDeleted());
+                const k = rowKey(r);
+                const remote = remoteByKey.get(k);
+                if (!remote || claimedKeys.has(k)) {
+                    if (r.start < endMs && r.end > startMs) {
+                        ops.push(r.prepareMarkAsDeleted());
+                    }
+                    continue;
+                }
+                claimedKeys.add(k);
+                if (!eventUnchanged(r, remote)) {
+                    ops.push(r.prepareUpdate((rec: Event) => writeEvent(rec, remote)));
                 }
             }
             for (const ev of fetched) {
-                if (pending.has(eventKey(ev.accountId, ev.calendarId, ev.uid))) continue;
-                ops.push(prepareCreateEvent(events, ev));
+                const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
+                if (pending.has(k)) continue;
+                if (!claimedKeys.has(k) && remoteByKey.get(k) === ev) {
+                    ops.push(prepareCreateEvent(events, ev));
+                }
             }
             pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
             if (ops.length > 0) await db.batch(ops);
