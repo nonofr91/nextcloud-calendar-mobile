@@ -27,6 +27,17 @@ function rowKey(r: Event): string {
     return eventKey(r.accountId, r.calendarId, r.uid);
 }
 
+function batchLogged(db: { batch: (ops: never[]) => Promise<void> }, ops: never[], label: string): Promise<void> | undefined {
+    if (ops.length === 0) return undefined;
+    const t0 = Date.now();
+    return db.batch(ops).then(() => {
+        const ms = Date.now() - t0;
+        if (ms > 300 || ops.length > 50) {
+            console.warn(`[batchLogged] ${label}: ${ops.length} ops in ${ms}ms`);
+        }
+    }) as Promise<void>;
+}
+
 export function prepareCreateEvent(events: Collection<Event>, ev: CalendarEvent) {
     return events.prepareCreate((r: Event) => writeEvent(r, ev));
 }
@@ -197,7 +208,7 @@ async function syncCalendarsUncoordinated(account: Account): Promise<CalendarMet
             for (const ev of orphans) ops.push(ev.prepareMarkAsDeleted());
         }
 
-        if (ops.length > 0) await db.batch(ops);
+        await batchLogged(db, ops as never[], 'syncCalendars');
     }, 20000, 'syncCalendars');
 
     return remote;
@@ -319,7 +330,7 @@ export async function syncEvents(
             }
         }
 
-        if (ops.length > 0) await db.batch(ops);
+        await batchLogged(db, ops as never[], 'syncEvents');
     }, 30000, 'syncEvents');
 
     return { failedCount: failures.length };
@@ -573,7 +584,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 }
             }
             pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
-            if (ops.length > 0) await db.batch(ops);
+            await batchLogged(db, ops as never[], 'syncDelta-full');
         }, 30000, 'syncCalendarDelta');
         return;
     }
@@ -629,7 +640,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
         }
         pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
 
-        if (ops.length > 0) await db.batch(ops);
+        await batchLogged(db, ops as never[], 'syncDelta-incremental');
     }, 30000, 'syncCalendarDelta');
 }
 
