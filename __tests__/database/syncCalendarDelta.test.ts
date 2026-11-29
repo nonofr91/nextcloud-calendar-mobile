@@ -39,10 +39,17 @@ const calendar: CalendarMeta = {
 const keyOf = (uid: string, cal: CalendarMeta = calendar) =>
   `${account.id}|${cal.id}|${uid}`;
 
+// Rolling reference, stable within a day: start of today + 9h — always inside
+// the ±18-month horizon and identical across calls within the same day.
+function defaultWindowStart() {
+  const d = new Date();
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
+}
+
 function makeRow(href: string, start?: number, end?: number) {
-  // Default window: inside the ±18-month expansion horizon around today.
-  const s = start ?? new Date('2026-07-01T09:00:00Z').getTime();
-  const e = end ?? new Date('2026-07-01T10:00:00Z').getTime();
+  const s = start ?? defaultWindowStart();
+  const e = end ?? s + 3600 * 1000;
   return {
     href,
     uid: `${href}-uid`,
@@ -64,8 +71,8 @@ function evt(href: string): CalendarEvent {
     summary: 's',
     allDay: false,
     color: '#fff',
-    dtstart: new Date('2026-07-01T09:00:00Z'),
-    dtend: new Date('2026-07-01T10:00:00Z'),
+    dtstart: new Date(defaultWindowStart()),
+    dtend: new Date(defaultWindowStart() + 3600 * 1000),
     isRecurring: false,
   } as CalendarEvent;
 }
