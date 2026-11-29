@@ -70,3 +70,6 @@ android/*
 .fdroid/
 
 STATUS.md
+
+# Penpot: extracted .penpot export is regenerable — keep only tokens.json + *.penpot
+/penpot/*/
