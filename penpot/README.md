@@ -36,11 +36,26 @@ Règle permanente (voir `AGENTS.md` racine) : **design d'abord, code ensuite.**
   les PR upstream.
 - `fix/` : direct upstream, pas de Penpot sauf si un token est touché.
 
+## Note sur les branches
+
+Les guides peuvent sembler contradictoires : `.github/CONTRIBUTING.md` est le
+guide **upstream** (il parle de `main` et de PRs vers upstream). Sur ce fork,
+la règle est différente : les features avec UI partent de **`dev`** (la branche
+d'intégration du fork, alignée sur `upstream/dev`), et les artefacts Penpot ne
+quittent jamais le fork. En cas de doute, ce README fait foi pour le fork.
+
 ## Contrat design ↔ code
 
 - Les noms de tokens Penpot correspondent **exactement** aux clés de
   `src/theme.ts` (`color.primary` → `theme.colors.primary`, `spacing.md`,
-  `radius.pill`, `fontSize.*`, `fontWeight.*`, `calendar.*`).
+  `radius.pill`, `fontSize.*`).
+- `fontWeight.*` n'est **pas** couvert par la parité : les graisses de l'app
+  viennent des défauts Expo Router (`DefaultTheme.fonts`), pas de tokens
+  applicatifs — les tokens Penpot servent de référence design uniquement.
+- `palette.calendar` n'a volontairement **pas** de contrepartie dans
+  `theme.ts` : la couleur d'un calendrier/événement est une donnée serveur,
+  pas une valeur de thème — les composants (ex. `CalendarDrawerRow`) utilisent
+  la couleur propre du calendrier.
 - Les composants Penpot portent en pluginData `rn-component` (équivalent RN)
   et `a11y` (contraintes zone tactile / états).
 - Les boards sont nommés comme les routes (`Screen / Settings · Accounts`…).
@@ -55,8 +70,10 @@ just theme-parity   # vérifie tokens.json ↔ src/theme.ts (aussi en CI)
 À chaque merge d'une release upstream dans le fork :
 
 ```bash
-git fetch origin dev        # upstream = SoluceTechnologies
-git merge origin/dev        # ou rebase selon la branche
+# attention au nommage des remotes : sur ce fork, `origin` = le fork lui-même
+# et `upstream` = SoluceTechnologies — c'est bien upstream qu'il faut synchroniser.
+git fetch upstream dev      # upstream = SoluceTechnologies
+git merge upstream/dev      # ou rebase selon la branche
 just theme-parity
 ```
 

@@ -45,6 +45,9 @@ jobs:
       - name: Theme parity (Penpot tokens ↔ src/theme.ts)
         run: python3 scripts/check-theme-parity.py
 
+      - name: Theme parity checker regression tests
+        run: python3 scripts/test-theme-parity.py
+
       - name: Typecheck
         run: yarn tsc --noEmit
 
