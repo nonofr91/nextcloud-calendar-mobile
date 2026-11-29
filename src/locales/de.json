@@ -87,7 +87,12 @@
     "calendarNotifications": "Benachrichtigungen für {{name}}",
     "calendarVisibility": "{{name}} anzeigen",
     "importIcs": ".ics-Datei importieren",
-    "showCompletedTasks": "Erledigte Aufgaben anzeigen"
+    "showCompletedTasks": "Erledigte Aufgaben anzeigen",
+    "syncError": "Synchronisierung fehlgeschlagen — zum Wiederholen tippen",
+    "lastSyncedJustNow": "Gerade synchronisiert",
+    "lastSyncedMinutes": "Vor {{count}} Min. synchronisiert",
+    "lastSyncedAt": "Synchronisiert um {{time}}",
+    "authLostBanner": "Sitzung abgelaufen — zum erneuten Verbinden tippen"
   },
   "task": {
     "pending": "Aufgabe",

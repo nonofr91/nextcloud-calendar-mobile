@@ -87,7 +87,12 @@
     "calendarVisibility": "Vis {{name}}",
     "importIcs": "Importér .ics-fil",
     "workweek": "Arbejdsuge",
-    "showCompletedTasks": "Vis fuldførte opgaver"
+    "showCompletedTasks": "Vis fuldførte opgaver",
+    "syncError": "Synkronisering mislykkedes — tryk for at prøve igen",
+    "lastSyncedJustNow": "Synkroniseret lige nu",
+    "lastSyncedMinutes": "Synkroniseret for {{count}} min siden",
+    "lastSyncedAt": "Synkroniseret kl. {{time}}",
+    "authLostBanner": "Session udløbet — tryk for at genoprette forbindelsen"
   },
   "task": {
     "pending": "Opgave",

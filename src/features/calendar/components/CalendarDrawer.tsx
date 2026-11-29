@@ -1,6 +1,7 @@
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from 'react-i18next';
+import dayjs from 'dayjs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronsUpDown, FileDown, Settings } from 'lucide-react-native';
 import { useTheme } from 'expo-router';
@@ -13,6 +14,7 @@ import type { Account, CalendarMeta } from '@/types';
 import { CALENDAR_GROUPS, calendarGroup } from '@/utils/calendars';
 
 import { CalendarDrawerRow } from './CalendarDrawerRow';
+import { useSyncStatusStore } from '@/services/shared/syncStatusStore';
 
 interface CalendarDrawerProps {
   open: boolean;
@@ -28,6 +30,38 @@ interface CalendarDrawerProps {
   toggleCalendarNotifications: (id: string) => void;
   onClose: () => void;
   onNavigateSettings: () => void;
+}
+
+
+function syncStatusLabel(
+  lastSyncAt: number | null,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string | null {
+  if (!lastSyncAt) return null;
+  const elapsed = Date.now() - lastSyncAt;
+  if (elapsed < 60_000) return t('calendar.lastSyncedJustNow');
+  if (elapsed < 3_600_000) return t('calendar.lastSyncedMinutes', { count: Math.floor(elapsed / 60_000) });
+  return t('calendar.lastSyncedAt', { time: dayjs(lastSyncAt).format('HH:mm') });
+}
+
+
+function SyncStatusLine() {
+  const lastSyncAt = useSyncStatusStore((s) => s.lastSyncAt);
+  const syncFailed = useSyncStatusStore((s) => s.syncFailed);
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const label = syncStatusLabel(lastSyncAt, t);
+  if (!label && !syncFailed) return null;
+  return (
+    <Typography
+      variant="caption"
+      color={syncFailed ? 'danger' : 'secondary'}
+      style={{ paddingHorizontal: 12, paddingTop: 12 }}
+      testID="drawer-sync-status"
+    >
+      {syncFailed ? t('calendar.syncError') : label}
+    </Typography>
+  );
 }
 
 export function CalendarDrawer({
@@ -146,6 +180,7 @@ export function CalendarDrawer({
               })}
             </Stack>
           )}
+          <SyncStatusLine />
           <List style={styles.footer}>
             <Item
               testID="drawer-import-ics"

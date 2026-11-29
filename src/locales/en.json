@@ -87,7 +87,12 @@
     "calendarNotifications": "Notifications for {{name}}",
     "calendarVisibility": "Show {{name}}",
     "importIcs": "Import .ics file",
-    "showCompletedTasks": "Show completed tasks"
+    "showCompletedTasks": "Show completed tasks",
+    "syncError": "Sync failed — tap to retry",
+    "lastSyncedJustNow": "Synced just now",
+    "lastSyncedMinutes": "Synced {{count}} min ago",
+    "lastSyncedAt": "Synced at {{time}}",
+    "authLostBanner": "Session expired — tap to reconnect"
   },
   "task": {
     "pending": "Task",

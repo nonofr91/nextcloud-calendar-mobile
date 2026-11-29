@@ -230,6 +230,10 @@ export function seriesBaseUid(uid: string): string {
     return i === -1 ? uid : uid.slice(0, i);
 }
 
+export interface SyncEventsResult {
+    failedCount: number;
+}
+
 export async function syncEvents(
     account: Account,
     calendars: CalendarMeta[],
@@ -237,8 +241,8 @@ export async function syncEvents(
     end: Date,
     deleteMissing = true,
     knownCalendarIds?: readonly string[],
-): Promise<void> {
-    if (calendars.length === 0) return;
+): Promise<SyncEventsResult> {
+    if (calendars.length === 0) return { failedCount: 0 };
 
     const {
         events: remote,
@@ -317,8 +321,9 @@ export async function syncEvents(
 
         if (ops.length > 0) await db.batch(ops);
     }, 30000, 'syncEvents');
-}
 
+    return { failedCount: failures.length };
+}
 const DELTA_SYNC_MIN_INTERVAL_MS = 10_000;
 
 const lastDeltaSyncAt = new Map<string, number>();
@@ -334,8 +339,8 @@ async function syncVisibleRangeNow(
     start: Date,
     end: Date,
     deleteMissing = true,
-): Promise<void> {
-    if (calendars.length === 0) return;
+): Promise<SyncEventsResult> {
+    if (calendars.length === 0) return { failedCount: 0 };
 
     const horizon = expansionHorizon(new Date());
     const inHorizon =
@@ -349,7 +354,7 @@ async function syncVisibleRangeNow(
     const deltaCals = inHorizon ? calendars.filter((c) => !rangeOnly(c) && !throttled(c)) : [];
     const fullCals = calendars.filter((c) => rangeOnly(c) || !inHorizon);
 
-    if (deltaCals.length === 0 && fullCals.length === 0) return;
+    if (deltaCals.length === 0 && fullCals.length === 0) return { failedCount: 0 };
 
     const {failures, fulfilledIndexes} = await settleAll(
         deltaCals.map((cal) => () => syncCalendarDelta(account, cal).then((): never[] => [])),
@@ -363,12 +368,14 @@ async function syncVisibleRangeNow(
     const rangeCals = fullCals.concat(deltaCals.filter((_, i) => !fulfilled.has(i)));
 
     let fullOk = false;
+    let partialFailed = 0;
     if (rangeCals.length > 0) {
         try {
-            await syncEvents(
+            const res = await syncEvents(
                 account, rangeCals, start, end, deleteMissing, calendars.map((c) => c.id),
             );
             fullOk = true;
+            partialFailed = res.failedCount;
         } catch (e) {
             failures.push(e);
         }
@@ -379,6 +386,8 @@ async function syncVisibleRangeNow(
         for (const c of deltaCals) lastDeltaSyncAt.delete(deltaKey(account, c));
         throw new Error(`[syncVisibleRange] all ${calendars.length} calendar sync(s) failed`);
     }
+
+    return { failedCount: failures.length + partialFailed };
 }
 
 interface VisibleSyncRequest {
@@ -392,8 +401,8 @@ interface VisibleSyncRequest {
 interface VisibleSyncJob {
     key: string;
     request: VisibleSyncRequest;
-    promise: Promise<void>;
-    resolve: () => void;
+    promise: Promise<SyncEventsResult>;
+    resolve: (result: SyncEventsResult) => void;
     reject: (reason: unknown) => void;
 }
 
@@ -414,7 +423,7 @@ function visibleSyncKey(request: VisibleSyncRequest): string {
     ].join('\n');
 }
 
-function completeVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob, error?: unknown): void {
+function completeVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob, error?: unknown, result?: SyncEventsResult): void {
     if (lane.running === job) lane.running = undefined;
     const next = lane.pending;
     lane.pending = undefined;
@@ -423,14 +432,14 @@ function completeVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob, error?:
         startVisibleSync(lane, next);
     }
 
-    if (error === undefined) job.resolve();
+    if (error === undefined) job.resolve(result ?? { failedCount: 0 });
     else job.reject(error);
 }
 
 function startVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob): void {
     const {account, calendars, start, end, deleteMissing} = job.request;
     void syncVisibleRangeNow(account, calendars, start, end, deleteMissing).then(
-        () => completeVisibleSync(lane, job),
+        (result) => completeVisibleSync(lane, job, undefined, result),
         (error) => completeVisibleSync(lane, job, error),
     );
 }
@@ -441,8 +450,8 @@ export function syncVisibleRange(
     start: Date,
     end: Date,
     deleteMissing = true,
-): Promise<void> {
-    if (calendars.length === 0) return Promise.resolve();
+): Promise<SyncEventsResult> {
+    if (calendars.length === 0) return Promise.resolve({ failedCount: 0 });
 
     const request: VisibleSyncRequest = {account, calendars, start, end, deleteMissing};
     const key = visibleSyncKey(request);
@@ -455,9 +464,9 @@ export function syncVisibleRange(
     if (lane.running?.key === key) return lane.running.promise;
     if (lane.pending?.key === key) return lane.pending.promise;
 
-    let resolve!: () => void;
+    let resolve!: (result: SyncEventsResult) => void;
     let reject!: (reason: unknown) => void;
-    const promise = new Promise<void>((res, rej) => {
+    const promise = new Promise<SyncEventsResult>((res, rej) => {
         resolve = res;
         reject = rej;
     });
@@ -467,7 +476,7 @@ export function syncVisibleRange(
         lane.running = job;
         startVisibleSync(lane, job);
     } else {
-        lane.pending?.resolve();
+        lane.pending?.resolve({ failedCount: 0 });
         lane.pending = job;
     }
 
