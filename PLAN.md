@@ -102,3 +102,24 @@ Conséquences :
 1. PR #44 (diff full-sync) reste correcte mais ne traite PAS le problème ressenti — le reset d'horizon n'arrive que tous les ~6 mois.
 2. Le vrai travail perf = le rendu au scroll : profiler `useEventsForRange`, expansion des occurrences, normalizeEvents, construction des sections agenda. Pistes : mémoïsation, debounce de la plage visible, InteractionManager pour différer les synchros pendant le scroll.
 3. UX mitigation rapide possible : afficher le toast AVANT l'écriture locale.
+
+## RÉSOLU — perf rendu agenda (PR #45, branche perf/agenda-render-measure)
+
+Mesures instrumentées émulateur (516 events, protocole 20 flings) :
+- buildAgendaSections réécrit en arithmétique Date native (dayjs chain = goulot) :
+  98,4 ms → 3,3 ms initial ; rebuilds d'extension sous stress 90-121 ms → 3-8 ms (x15-30)
+- Le coût était la boucle par JOUR (dayjs format/clone/add), indépendante des events
+- 8/8 tests sémantiques inchangés, 1549/1549 suite, validé émulateur
+- Instrumentation conservée : renderLogged (AgendaView), eventsLogged (useEvents), batchLogged (sync)
+
+### Reste identifié pour le chantier scroll (prochaines PRs)
+1. Re-souscriptions au franchissement de mois visible (2 queries, first emit ~740 ms,
+   fingerprint 22-29 ms x2 quand rows>0) — quantifier/debouncer la fenêtre agendaRange
+2. Momentum de scroll interrompu par les corrections d'ancre (scrollToOffset) — UX lourde
+3. fingerprint useEvents : JSON.stringify 28 champs x rows à chaque émission
+4. Piste UX : toast avant écriture locale (découplage feedback/durabilité)
+
+### État des PRs perf
+- #44 MERGÉE (diff full-sync, token-reset fix, InteractionManager defer, instrumentation)
+- #45 OUVERTE — buildAgendaSections natif (ce chantier)
+
