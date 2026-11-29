@@ -7,7 +7,7 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [x] Phase 0 — infra Penpot (#38), design Toast, email arbitrage Charles
 - [x] Batch A — Toast + undo — mergé (#39, `277c81e9`). Reste issue #40 → voir writeQueue
 - [x] Batch B — Synchro visible — mergé (#43, `774bfc43`). PTR quasi-inatteignable documenté ; drawer tappable = chemin principal
-- [ ] Batch C — Formulaire événement — **en cours, branche `fix/event-form-ux` créée**
+- [~] Batch C — Formulaire événement — **implémenté + validé émulateur 2026-11-29 (CTA bas, chip durée+raccourcis, dialog abandon 2 chemins), commit `0d4288e6`, PR à ouvrir**
 - [ ] Batch D — Aller à la date (titre tappable)
 - [ ] Batch E — Découvrabilité gestes (coach marks, poignées resize)
 - [ ] Batch F — États vides & skeletons (+ clignotement « Aucun événement » pendant synchro)
