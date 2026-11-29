@@ -2,6 +2,8 @@
   "common": {
     "language": "Sprooch",
     "cancel": "Ofbriechen",
+    "undo": "Réckgängeg maachen",
+    "retry": "Nach eng Kéier probéieren",
     "remove": "Ewechhuelen",
     "close": "Zoumaachen",
     "errorPermission": "Zougrëff verweigert. Dëse Kalenner ass schreifgeschützt oder ouni Schreifzougrëff gedeelt.",
@@ -181,12 +183,10 @@
     "scopeThisOnly": "Nëmmen dëst Evenement",
     "scopeThisAndFollowingBtn": "Dëst an déi folgend Evenementer",
     "scopeAllEvents": "All Evenementer",
-    "deleteAllMsg": "All d'Virkomme vun dësem widderhuelenden Evenement läschen?",
-    "deleteThisAndFollowingMsg": "Dëst an all déi folgend Virkomme läschen?",
-    "deleteConfirmMsg": "Wëlls du dëst Evenement wierklech läschen?",
     "errorCreateFailed": "Evenement konnt net erstallt ginn",
     "errorUpdateFailed": "Evenement konnt net aktualiséiert ginn",
     "errorDeleteFailed": "Evenement konnt net geläscht ginn",
+    "errorTalkRoomCleanup": "Talk-Raum konnt net geläscht ginn",
     "alerts": "Erënnerungen",
     "availability": "Disponibilitéit",
     "availabilityBusy": "Beschäftegt",
@@ -212,7 +212,10 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "deleted": "Evenement geläscht",
+    "created": "Evenement erstallt",
+    "moved": "Evenement geréckelt"
   },
   "import": {
     "title": "Evenement importéieren",

@@ -38,6 +38,10 @@ export interface ThemeColors {
   card: string;
   notification: string;
   item: string;
+  success: string;
+  inverseSurface: string;
+  inverseText: string;
+  inversePrimary: string;
 }
 
 export interface ThemeSpacing {
@@ -114,6 +118,10 @@ const lightColors: ThemeColors = {
   card: '#ffffff',
   notification: '#d32f2f',
   item: '#f7f7f7',
+  success: '#4caf50',
+  inverseSurface: '#323232',
+  inverseText: '#ffffff',
+  inversePrimary: '#29aef7',
 };
 
 const darkColors: ThemeColors = {
@@ -139,6 +147,10 @@ const darkColors: ThemeColors = {
   card: '#1c1c1e',
   notification: '#ef5350',
   item: '#1e1e1e',
+  success: '#66bb6a',
+  inverseSurface: '#e3e3e3',
+  inverseText: '#1a1a1a',
+  inversePrimary: '#006aa3',
 };
 
 export const lightTheme: Theme = { dark: false, colors: lightColors, fonts, spacing, radius, typography };

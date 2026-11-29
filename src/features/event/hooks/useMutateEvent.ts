@@ -1,18 +1,19 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import dayjs from 'dayjs';
 
 import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, buildEventHref } from '@/services/nextcloud/caldav';
-import { createTalkRoom } from '@/services/nextcloud/talk';
+import { createTalkRoom, deleteTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
-import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
+import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride, withIcsSequence } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
 import { isValidTimeZone } from '@/utils/timezone';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useToast } from '@/ui/toast/ToastProvider';
 import i18n from '@/utils/i18n';
 import {
+  eventExists,
   insertEvents,
   patchByUid,
   removeWhere,
@@ -22,6 +23,7 @@ import {
   shiftSeriesDates,
 } from '@/database/eventWrites';
 import { releasePending } from '@/database/pendingWrites';
+import { enqueueForResource } from '@/services/shared/writeQueue';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
@@ -52,9 +54,9 @@ export function shiftedMasterInput(
   };
 }
 
-export function useAction<V>(run: (value: V) => Promise<void>): {
+export function useAction<V, R = void>(run: (value: V) => Promise<R>): {
   mutate: (value: V) => void;
-  mutateAsync: (value: V) => Promise<void>;
+  mutateAsync: (value: V) => Promise<R>;
   isPending: boolean;
 } {
   const [isPending, setIsPending] = useState(false);
@@ -62,7 +64,7 @@ export function useAction<V>(run: (value: V) => Promise<void>): {
     async (value: V) => {
       setIsPending(true);
       try {
-        await run(value);
+        return await run(value);
       } finally {
         setIsPending(false);
       }
@@ -129,15 +131,17 @@ function withServerOrganizer(input: CreateEventInput, event: CalendarEvent): Cre
 async function resolveLocationAndDescription(
   account: Account,
   input: CreateEventInput,
-): Promise<{ location: string; description: string }> {
+): Promise<{ location: string; description: string; talkRoomToken?: string }> {
   let location = input.location ?? '';
   let description = input.description ?? '';
+  let talkRoomToken: string | undefined;
   if (input.withTalkRoom) {
     const room = await createTalkRoom(account, input.summary, input.talkRoomType ?? 'private');
     location = room.url;
     description = description ? `${description}\n\nTalk: ${room.url}` : `Talk: ${room.url}`;
+    talkRoomToken = room.token;
   }
-  return { location, description };
+  return { location, description, talkRoomToken };
 }
 
 function inputDates(input: CreateEventInput): { dtstart: Date; dtend: Date } {
@@ -206,12 +210,18 @@ function expandOccurrences(
 }
 
 export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
-  return useAction<CreateEventInput>(
+  const { showToast } = useToast();
+  return useAction<CreateEventInput, boolean>(
     useCallback(async (input: CreateEventInput) => {
       const calendar = resolveCalendar(calendars, input.calendarId);
-      if (!calendar) return;
+      if (!calendar) return false;
 
       const uid = input.uid ?? Crypto.randomUUID();
+      // Un import réutilise l'UID d'un événement existant : l'écriture écrase
+      // alors la ressource serveur au lieu d'en créer une nouvelle. Pas d'undo
+      // par suppression dans ce cas — l'événement d'origine serait perdu.
+      const isOverwrite =
+        input.uid !== undefined && (await eventExists(account.id, calendar.id, uid));
       const optimistic = input.rrule
         ? expandOccurrences(uid, input, calendar, account)
         : [eventFromInput(uid, input, calendar, account)];
@@ -228,17 +238,71 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
           ? expandOccurrences(uid, input, calendar, account, resolved)
           : [eventFromInput(uid, input, calendar, account, resolved)];
         await insertEvents(real, { trackPending: false });
+
+        // Annuler la création = suppression de l'événement fraîchement créé.
+        // Réinsertion locale si la suppression serveur échoue.
+        // Le retrait local est limité au calendrier cible : le même UID peut
+        // exister dans un autre calendrier (import), ces lignes ne sont pas
+        // concernées par la suppression serveur.
+        showToast({
+          type: 'success',
+          message: i18n.t('event.created'),
+          ...(isOverwrite
+            ? {}
+            : {
+                actionLabel: i18n.t('common.undo'),
+                onAction: () => {
+                  void (async () => {
+                    const undoRemoved = await removeWhere(
+                      account.id,
+                      (e) => seriesBaseUid(e.uid) === uid && e.calendarId === calendar.id,
+                    );
+                    const undoMarked = undoRemoved.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+                    try {
+                      await deleteEvent(account, buildEventHref(calendar, uid));
+                      // La room Talk créée par cette mutation est orpheline une
+                      // fois l'événement supprimé (#41). Échec partiel signalé à
+                      // part — l'événement, lui, est bien supprimé.
+                      if (resolved.talkRoomToken) {
+                        try {
+                          await deleteTalkRoom(account, resolved.talkRoomToken);
+                        } catch (talkError) {
+                          showToast({
+                            type: 'error',
+                            message: `${i18n.t('event.errorTalkRoomCleanup')} — ${describeMutationError(talkError)}`,
+                          });
+                        }
+                      }
+                    } catch (error) {
+                      await insertEvents(undoRemoved, { trackPending: false });
+                      showToast({
+                        type: 'error',
+                        message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+                      });
+                    } finally {
+                      releasePending(undoMarked);
+                    }
+                  })();
+                },
+              }),
+        });
+        return true;
       } catch (error) {
         await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === uid, { trackPending: false });
-        Alert.alert(i18n.t('event.errorCreateFailed'), describeMutationError(error));
+        showToast({
+          type: 'error',
+          message: `${i18n.t('event.errorCreateFailed')} — ${describeMutationError(error)}`,
+        });
+        return false;
       } finally {
         releasePending(marked);
       }
-    }, [account, calendars]),
+    }, [account, calendars, showToast]),
   );
 }
 
 export function useDuplicateEvent(account: Account, calendars: CalendarMeta[]) {
+  const { showToast } = useToast();
   const uidRef = useRef<string | undefined>(undefined);
   const action = useAction<{ event: CalendarEvent }>(
     useCallback(async ({ event }) => {
@@ -250,7 +314,10 @@ export function useDuplicateEvent(account: Account, calendars: CalendarMeta[]) {
       try {
         cloneIcs = cloneEventIcs(await fetchEventIcs(account, event.href), newUid);
       } catch (error) {
-        Alert.alert(i18n.t('event.errorDuplicateFailed'), describeMutationError(error));
+        showToast({
+          type: 'error',
+          message: `${i18n.t('event.errorDuplicateFailed')} — ${describeMutationError(error)}`,
+        });
         return;
       }
 
@@ -266,20 +333,24 @@ export function useDuplicateEvent(account: Account, calendars: CalendarMeta[]) {
         await putEvent(account, calendar, newUid, cloneIcs);
       } catch (error) {
         await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === newUid, { trackPending: false });
-        Alert.alert(i18n.t('event.errorDuplicateFailed'), describeMutationError(error));
+        showToast({
+          type: 'error',
+          message: `${i18n.t('event.errorDuplicateFailed')} — ${describeMutationError(error)}`,
+        });
         return;
       } finally {
         releasePending(marked);
       }
       uidRef.current = optimistic[0]?.uid ?? newUid;
-    }, [account, calendars]),
+    }, [account, calendars, showToast]),
   );
   return { ...action, getDuplicatedUid: () => uidRef.current };
 }
 
 export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
-  return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean }>(
-    useCallback(async ({ event, input, scope = 'all', datesOnly = false }) => {
+  const { showToast } = useToast();
+  return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean; restoreMasterIcs?: string }, boolean>(
+    useCallback(async ({ event, input, scope = 'all', datesOnly = false, restoreMasterIcs }) => {
       const base = seriesBaseUid(event.uid);
       const snapshot = await snapshotByBase(account.id, base);
 
@@ -324,126 +395,180 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
           });
         }
 
-        const { location, description } = await resolveLocationAndDescription(account, input);
-        let timezone = resolveTimezone(account);
-        const scheduled = withServerOrganizer(input, event);
+        // Même file que les suppressions différées : une édition d'occurrence
+        // et un commit de suppression sur la même série relisent chacun l'état
+        // produit par l'autre au lieu de s'écraser mutuellement.
+        await enqueueForResource(`${account.id}|${event.href}`, async () => {
+          const { location, description } = await resolveLocationAndDescription(account, input);
+          let timezone = resolveTimezone(account);
+          const scheduled = withServerOrganizer(input, event);
 
-        if (!event.isRecurring || scope === 'all') {
-          if (datesOnly) {
-            const masterIcs = await fetchEventIcs(account, event.href);
-            const tz = extractDtstartTzid(masterIcs) ?? timezone;
-            const sequence = extractSequence(masterIcs) + 1;
-            let newStart = input.dtstart;
-            let newEnd = input.dtend;
-            if (event.isRecurring) {
-              const bounds = extractDtstartDtend(masterIcs);
-              if (!bounds) throw new Error('Cannot read the series master to shift it');
-              newStart = new Date(bounds.dtstart.getTime() + deltaStart);
-              newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
-            }
-            await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence));
-          } else {
-            let uid = event.uid;
-            let masterInput = scheduled;
-            let sequence = 0;
-            let preserved: string[] = [];
-            if (event.isRecurring) {
+          if (!event.isRecurring || scope === 'all') {
+            if (datesOnly) {
               const masterIcs = await fetchEventIcs(account, event.href);
-              timezone = extractDtstartTzid(masterIcs) ?? timezone;
-              sequence = extractSequence(masterIcs) + 1;
-              preserved = filterPreserved(extractExtraVeventLines(masterIcs));
-              const bounds = extractDtstartDtend(masterIcs);
-              if (!bounds) throw new Error('Cannot read the series master to shift it');
-              uid = seriesBaseUid(event.uid);
-              masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd);
+              const tz = extractDtstartTzid(masterIcs) ?? timezone;
+              const sequence = extractSequence(masterIcs) + 1;
+              if (event.isRecurring && restoreMasterIcs) {
+                // Undo d'un déplacement de série : restauration verbatim du master
+                // d'origine (l'heure locale y est exacte par construction), avec la
+                // séquence courante + 1. Recalculer depuis le master reparsé est
+                // faux dans l'heure répétée DST — l'heure locale ambiguë y est
+                // résolue vers une copie arbitraire (#42).
+                await updateEvent(account, event.href, withIcsSequence(restoreMasterIcs, sequence));
+              } else {
+                let newStart = input.dtstart;
+                let newEnd = input.dtend;
+                if (event.isRecurring) {
+                  const bounds = extractDtstartDtend(masterIcs);
+                  if (!bounds) throw new Error('Cannot read the series master to shift it');
+                  newStart = new Date(bounds.dtstart.getTime() + deltaStart);
+                  newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
+                }
+                await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence));
+              }
             } else {
-              try {
+              let uid = event.uid;
+              let masterInput = scheduled;
+              let sequence = 0;
+              let preserved: string[] = [];
+              if (event.isRecurring) {
                 const masterIcs = await fetchEventIcs(account, event.href);
+                timezone = extractDtstartTzid(masterIcs) ?? timezone;
                 sequence = extractSequence(masterIcs) + 1;
                 preserved = filterPreserved(extractExtraVeventLines(masterIcs));
-              } catch (error) {
-                console.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
+                const bounds = extractDtstartDtend(masterIcs);
+                if (!bounds) throw new Error('Cannot read the series master to shift it');
+                uid = seriesBaseUid(event.uid);
+                masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd);
+              } else {
+                try {
+                  const masterIcs = await fetchEventIcs(account, event.href);
+                  sequence = extractSequence(masterIcs) + 1;
+                  preserved = filterPreserved(extractExtraVeventLines(masterIcs));
+                } catch (error) {
+                  console.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
+                }
               }
+              await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved));
             }
-            await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved));
+            if (!event.isRecurring && input.calendarId !== event.calendarId) {
+              const cal = calendars.find((c) => c.id === input.calendarId);
+              if (!cal) throw new Error('Target calendar not found');
+              await moveEvent(account, event.href, cal, event.uid);
+            }
+          } else if (scope === 'this') {
+            const masterIcs = await fetchEventIcs(account, event.href);
+            const exIcs = buildExceptionIcs({
+              uid: seriesBaseUid(event.uid), summary: input.summary, description, location,
+              geo: input.geo,
+              dtstart: input.dtstart, dtend: input.dtend, allDay: input.allDay,
+              organizerEmail: scheduled.organizerEmail, organizerName: input.organizerName,
+              attendees: input.attendees, timezone, recurrenceId: occurrenceSlot(event),
+              alarms: resolveAlarms(input),
+              sequence: extractSequence(masterIcs) + 1,
+              status: input.status, transp: input.transp,
+              extraLines: filterPreserved(extractExtraVeventLines(masterIcs)),
+            });
+            // The override lives in the series resource (CalDAV refuses a second one with its UID).
+            await updateEvent(account, event.href, upsertOverride(masterIcs, exIcs));
+          } else if (scope === 'thisAndFollowing') {
+            const masterIcs = await fetchEventIcs(account, event.href);
+            const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
+            await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
+            const cal = calendars.find((c) => c.id === event.calendarId) ?? calendars.find((c) => c.id === input.calendarId);
+            if (!cal) throw new Error('Calendar not found for new series');
+            const newUid = Crypto.randomUUID();
+            await putEvent(account, cal, newUid, buildIcsForInput(newUid, scheduled, location, description, timezone, 0, filterPreserved(extractExtraVeventLines(masterIcs))));
           }
-          if (!event.isRecurring && input.calendarId !== event.calendarId) {
-            const cal = calendars.find((c) => c.id === input.calendarId);
-            if (!cal) throw new Error('Target calendar not found');
-            await moveEvent(account, event.href, cal, event.uid);
-          }
-        } else if (scope === 'this') {
-          const masterIcs = await fetchEventIcs(account, event.href);
-          const exIcs = buildExceptionIcs({
-            uid: seriesBaseUid(event.uid), summary: input.summary, description, location,
-            geo: input.geo,
-            dtstart: input.dtstart, dtend: input.dtend, allDay: input.allDay,
-            organizerEmail: scheduled.organizerEmail, organizerName: input.organizerName,
-            attendees: input.attendees, timezone, recurrenceId: occurrenceSlot(event),
-            alarms: resolveAlarms(input),
-            sequence: extractSequence(masterIcs) + 1,
-            status: input.status, transp: input.transp,
-            extraLines: filterPreserved(extractExtraVeventLines(masterIcs)),
-          });
-          // The override lives in the series resource (CalDAV refuses a second one with its UID).
-          await updateEvent(account, event.href, upsertOverride(masterIcs, exIcs));
-        } else if (scope === 'thisAndFollowing') {
-          const masterIcs = await fetchEventIcs(account, event.href);
-          const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-          await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
-          const cal = calendars.find((c) => c.id === event.calendarId) ?? calendars.find((c) => c.id === input.calendarId);
-          if (!cal) throw new Error('Calendar not found for new series');
-          const newUid = Crypto.randomUUID();
-          await putEvent(account, cal, newUid, buildIcsForInput(newUid, scheduled, location, description, timezone, 0, filterPreserved(extractExtraVeventLines(masterIcs))));
-        }
+        });
+        return true;
       } catch (error) {
         await restoreSeries(account.id, base, snapshot);
-        Alert.alert(i18n.t('event.errorUpdateFailed'), describeMutationError(error));
+        showToast({
+          type: 'error',
+          message: `${i18n.t('event.errorUpdateFailed')} — ${describeMutationError(error)}`,
+        });
+        return false;
       } finally {
         releasePending(marked);
       }
-    }, [account, calendars]),
+    }, [account, calendars, showToast]),
   );
 }
 
 export function useDeleteEvent(account: Account) {
-  return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }>(
+  const { showToast } = useToast();
+  return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }, boolean>(
     useCallback(async ({ event, scope = 'all' }) => {
       const base = seriesBaseUid(event.uid);
-      let removed: CalendarEvent[] = [];
-      let marked: string[] = [];
-      try {
-        if (!event.isRecurring || scope === 'all') {
-          removed = await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
-        } else if (scope === 'thisAndFollowing') {
-          const from = occurrenceSlot(event).getTime();
-          removed = await removeWhere(
-            account.id,
-            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
-          );
-        } else {
-          removed = await removeWhere(account.id, (e) => e.uid === event.uid);
-        }
-        marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
 
-        if (!event.isRecurring || scope === 'all') {
-          await deleteEvent(account, event.href);
-          return;
-        }
-        const timezone = resolveTimezone(account);
-        const masterIcs = await fetchEventIcs(account, event.href);
-        if (scope === 'this') {
-          await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
-        } else if (scope === 'thisAndFollowing') {
-          const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-          await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
-        }
-      } catch (error) {
-        await insertEvents(removed, { trackPending: false });
-        Alert.alert(i18n.t('event.errorDeleteFailed'), describeMutationError(error));
-      } finally {
-        releasePending(marked);
+      // Suppression locale immédiate — le commit serveur est différé à la fin
+      // de la fenêtre d'undo (toast). Annuler = réinsertion locale pure, sans
+      // aucun appel réseau puisque le serveur n'a pas encore été touché.
+      // Les clés restent marquées pending pendant toute la fenêtre pour
+      // empêcher la synchro de ressusciter l'événement (il existe encore
+      // côté serveur tant que le commit n'a pas eu lieu).
+      let removed: CalendarEvent[] = [];
+      if (!event.isRecurring || scope === 'all') {
+        removed = await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
+      } else if (scope === 'thisAndFollowing') {
+        const from = occurrenceSlot(event).getTime();
+        removed = await removeWhere(
+          account.id,
+          (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+        );
+      } else {
+        removed = await removeWhere(account.id, (e) => e.uid === event.uid);
       }
-    }, [account]),
+      const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+
+      const undo = async () => {
+        await insertEvents(removed, { trackPending: false });
+        releasePending(marked);
+      };
+
+      const commit = async () => {
+        try {
+          // Sérialisé par ressource : deux suppressions d'occurrences de la
+          // même série en fenêtre d'undo simultanée relisent chacune la série
+          // fraîche plutôt que d'écraser l'exdate de l'autre.
+          await enqueueForResource(`${account.id}|${event.href}`, async () => {
+            if (!event.isRecurring || scope === 'all') {
+              await deleteEvent(account, event.href);
+            } else {
+              const timezone = resolveTimezone(account);
+              const masterIcs = await fetchEventIcs(account, event.href);
+              if (scope === 'this') {
+                await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
+              } else if (scope === 'thisAndFollowing') {
+                const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
+                await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
+              }
+            }
+          });
+        } catch (error) {
+          await insertEvents(removed, { trackPending: false });
+          showToast({
+            type: 'error',
+            message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+          });
+        } finally {
+          releasePending(marked);
+        }
+      };
+
+      showToast({
+        type: 'success',
+        message: i18n.t('event.deleted'),
+        actionLabel: i18n.t('common.undo'),
+        onAction: () => { void undo(); },
+        onDismiss: (reason) => {
+          // 'action' = undo — la réinsertion locale suffit, pas de commit.
+          if (reason === 'action') return;
+          void commit();
+        },
+      });
+      return true;
+    }, [account, showToast]),
   );
 }

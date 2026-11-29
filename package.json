@@ -28,7 +28,8 @@
     "build:tls-trust": "cd android && ./gradlew :tls-trust:compileDebugKotlin",
     "test": "jest",
     "release": "release-it",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "test:ics-western-tz": "TZ=America/Los_Angeles jest __tests__/utils/ics.test.ts"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.19",

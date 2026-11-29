@@ -5,7 +5,6 @@ appId: com.soluce.nextcloudcalendar
 - tapOn:
     id: event-detail-delete
 - tapOn: "This event only"
-- tapOn: "Delete"
 - extendedWaitUntil:
     visible:
       id: calendar-fab-new

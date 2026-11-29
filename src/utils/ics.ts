@@ -324,6 +324,15 @@ function editMasterVevent(ics: string, edit: (block: string) => string): string 
     });
 }
 
+
+/** Sets or inserts the SEQUENCE line of the master VEVENT. */
+export function withIcsSequence(ics: string, sequence: number): string {
+    return editMasterVevent(ics, (block) =>
+        /^SEQUENCE:/m.test(block)
+            ? block.replace(/^SEQUENCE:[^\r\n]*/m, `SEQUENCE:${sequence}`)
+            : block.replace(/^(UID:[^\r\n]*\r?\n)/m, `$1SEQUENCE:${sequence}\r\n`));
+}
+
 export function shiftIcsDates(
     masterIcs: string,
     newStart: Date,
@@ -340,15 +349,13 @@ export function shiftIcsDates(
         ? `DTEND;VALUE=DATE:${dateStamp(endExclusive)}`
         : `DTEND;TZID=${timezone}:${localStamp(newEnd, timezone)}`;
 
-    return editMasterVevent(masterIcs, (block) => {
-        const out = block
-            .replace(/^DTSTART[^\r\n]*/m, startLine)
-            .replace(/^DTEND[^\r\n]*/m, endLine);
-
-        return /^SEQUENCE:/m.test(out)
-            ? out.replace(/^SEQUENCE:[^\r\n]*/m, `SEQUENCE:${sequence}`)
-            : out.replace(/^(UID:[^\r\n]*\r?\n)/m, `$1SEQUENCE:${sequence}\r\n`);
-    });
+    return withIcsSequence(
+        editMasterVevent(masterIcs, (block) =>
+            block
+                .replace(/^DTSTART[^\r\n]*/m, startLine)
+                .replace(/^DTEND[^\r\n]*/m, endLine)),
+        sequence,
+    );
 }
 
 export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezone: string): string {
@@ -370,11 +377,43 @@ export function upsertOverride(masterIcs: string, overrideIcs: string): string {
     return kept.replace(/END:VCALENDAR\s*$/, `${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
 }
 
+function parseUntilStamp(stamp: string): Date | undefined {
+    const m = stamp.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/);
+    if (!m) return undefined;
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)));
+}
+
 export function truncateRruleUntil(masterIcs: string, newUntil: Date): string {
-    return editMasterVevent(masterIcs, (block) =>
-        block
+    return editMasterVevent(masterIcs, (block) => {
+        // Une troncation ne rallonge jamais la série : déjà bornée plus tôt
+        // (split « cette occurrence et les suivantes »), la borne restrictive
+        // est conservée — sinon la suppression réintroduirait des occurrences
+        // qui appartiennent désormais à la série issue du split.
+        const existing = block.match(/^RRULE:[^\r\n]*?UNTIL=(\d{8}(?:T\d{6}Z?)?)/m);
+        // Série journalière (DTSTART date seule) : UNTIL est une date calendaire,
+        // pas un instant. Comparer en minuit UTC la placerait avant la fin de
+        // journée locale demandée à l'ouest d'UTC et laisserait survivre la
+        // dernière occurrence — la comparaison se fait donc date à date et la
+        // borne écrite reste date-only, conforme au type de DTSTART.
+        const allDay = /^DTSTART[^:\r\n]*:\d{8}\r?$/m.test(block);
+        if (allDay) {
+            const stamped = existing && !existing[1].includes('T');
+            if (stamped) {
+                if (existing![1].slice(0, 8) <= dateStamp(newUntil)) return block;
+            } else {
+                const existingDate = existing ? parseUntilStamp(existing[1]) : undefined;
+                if (existingDate && existingDate.getTime() <= newUntil.getTime()) return block;
+            }
+            return block
+                .replace(/(RRULE:[^\r\n]*);(UNTIL|COUNT)=[^\r\n;]*/g, '$1')
+                .replace(/(RRULE:[^\r\n]*)/, `$1;UNTIL=${dateStamp(newUntil)}`);
+        }
+        const existingDate = existing ? parseUntilStamp(existing[1]) : undefined;
+        if (existingDate && existingDate.getTime() <= newUntil.getTime()) return block;
+        return block
             .replace(/(RRULE:[^\r\n]*);(UNTIL|COUNT)=[^\r\n;]*/g, '$1')
-            .replace(/(RRULE:[^\r\n]*)/, `$1;UNTIL=${utcStamp(newUntil)}`));
+            .replace(/(RRULE:[^\r\n]*)/, `$1;UNTIL=${utcStamp(newUntil)}`);
+    });
 }
 
 export function cloneEventIcs(ics: string, newUid: string, now: Date = new Date()): string {

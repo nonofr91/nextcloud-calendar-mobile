@@ -32,6 +32,8 @@ import { isCalMode, type CalMode } from '@/features/calendar/constants';
 import { pageShowsDay } from '@/features/calendar/utils/grid';
 import { CalendarUnavailable } from '@/features/calendar/components/CalendarUnavailable';
 import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
+import { fetchEventIcs } from '@/services/nextcloud/caldav';
+import { useToast } from '@/ui/toast/ToastProvider';
 import { askRecurrenceScope } from '@/features/event/recurrenceScope';
 
 dayjs.extend(isoWeek);
@@ -108,6 +110,7 @@ export default function CalendarScreen() {
     [router, navGuard]
   );
 
+  const { showToast } = useToast();
   const updateMutation = useUpdateEvent(activeAccount!, calendars);
   const { mutateAsync } = updateMutation;
 
@@ -127,12 +130,47 @@ export default function CalendarScreen() {
       if (!activeAccount) return;
       const event = gridEvent._event;
       const apply = (scope: RecurrenceEditScope) => {
-        void mutateAsync({
-          event,
-          input: { ...eventToInput(event, activeAccount), dtstart: nextStart, dtend: nextEnd },
-          scope,
-          datesOnly: true,
-        });
+        const prevStart = event.dtstart;
+        const prevEnd = event.dtend;
+        void (async () => {
+          // Pour une série déplacée en entier, capture du master verbatim avant
+          // mutation : l'undo restaurera cet ICS plutôt que de recalculer un
+          // décalage inverse depuis le master reparsé — faux dans l'heure
+          // répétée DST (#42). Si la capture échoue, repli sur le compensatoire.
+          const capturesMaster = event.isRecurring && scope === 'all';
+          const masterIcsBefore = capturesMaster
+            ? await fetchEventIcs(activeAccount, event.href).catch(() => undefined)
+            : undefined;
+          const ok = await mutateAsync({
+            event,
+            input: { ...eventToInput(event, activeAccount), dtstart: nextStart, dtend: nextEnd },
+            scope,
+            datesOnly: true,
+          });
+          if (!ok) return;
+          // Undo compensatoire : inversion du déplacement. Limité aux cas
+          // symétriques — pour une exception de récurrence (scope 'this'),
+          // l'annulation devrait supprimer l'override, pas en créer un autre.
+          if (event.isRecurring && scope !== 'all') return;
+          showToast({
+            type: 'info',
+            message: t('event.moved'),
+            actionLabel: t('common.undo'),
+            onAction: () => {
+              // L'objet event capturé est obsolète (les patchs locaux ne le
+              // mutent pas) : pour que seriesDeltas calcule le delta inverse,
+              // la mutation d'annulation doit partir de l'état déplacé.
+              const movedEvent = { ...event, dtstart: nextStart, dtend: nextEnd };
+              void mutateAsync({
+                event: movedEvent,
+                input: { ...eventToInput(movedEvent, activeAccount), dtstart: prevStart, dtend: prevEnd },
+                scope,
+                datesOnly: true,
+                restoreMasterIcs: masterIcsBefore,
+              });
+            },
+          });
+        })();
       };
       const decision = decideMoveEventScope(event);
       if (decision.kind === 'prompt') {
@@ -141,7 +179,7 @@ export default function CalendarScreen() {
       }
       apply(decision.scope);
     },
-    [activeAccount, mutateAsync, t, recurrenceScopeStrings]
+    [activeAccount, mutateAsync, t, recurrenceScopeStrings, showToast]
   );
 
   const isToday = viewMode === 'schedule'

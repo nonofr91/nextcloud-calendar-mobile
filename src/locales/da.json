@@ -2,6 +2,8 @@
   "common": {
     "language": "Sprog",
     "cancel": "Annuller",
+    "undo": "Fortryd",
+    "retry": "Prøv igen",
     "remove": "Fjern",
     "close": "Luk",
     "errorPermission": "Adgang nægtet. Kalenderen er skrivebeskyttet eller delt uden skriveadgang.",
@@ -181,12 +183,10 @@
     "scopeThisOnly": "Kun denne begivenhed",
     "scopeThisAndFollowingBtn": "Denne og følgende begivenheder",
     "scopeAllEvents": "Alle begivenheder",
-    "deleteAllMsg": "Vil du slette alle forekomster af denne gentagne begivenhed?",
-    "deleteThisAndFollowingMsg": "Vil du slette denne og alle følgende forekomster?",
-    "deleteConfirmMsg": "Er du sikker på, at du vil slette denne begivenhed?",
     "errorCreateFailed": "Begivenheden kunne ikke oprettes",
     "errorUpdateFailed": "Begivenheden kunne ikke opdateres",
     "errorDeleteFailed": "Begivenheden kunne ikke slettes",
+    "errorTalkRoomCleanup": "Talk-rummet kunne ikke slettes",
     "alerts": "Påmindelser",
     "availability": "Tilgængelighed",
     "availabilityBusy": "Optaget",
@@ -212,7 +212,10 @@
     "attachments": "Vedhæftede filer",
     "attachmentUntitled": "Vedhæftet fil",
     "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
-    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet"
+    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet",
+    "deleted": "Begivenhed slettet",
+    "created": "Begivenhed oprettet",
+    "moved": "Begivenhed flyttet"
   },
   "import": {
     "title": "Importér begivenhed",
