@@ -324,6 +324,15 @@ function editMasterVevent(ics: string, edit: (block: string) => string): string 
     });
 }
 
+
+/** Sets or inserts the SEQUENCE line of the master VEVENT. */
+export function withIcsSequence(ics: string, sequence: number): string {
+    return editMasterVevent(ics, (block) =>
+        /^SEQUENCE:/m.test(block)
+            ? block.replace(/^SEQUENCE:[^\r\n]*/m, `SEQUENCE:${sequence}`)
+            : block.replace(/^(UID:[^\r\n]*\r?\n)/m, `$1SEQUENCE:${sequence}\r\n`));
+}
+
 export function shiftIcsDates(
     masterIcs: string,
     newStart: Date,
@@ -340,15 +349,13 @@ export function shiftIcsDates(
         ? `DTEND;VALUE=DATE:${dateStamp(endExclusive)}`
         : `DTEND;TZID=${timezone}:${localStamp(newEnd, timezone)}`;
 
-    return editMasterVevent(masterIcs, (block) => {
-        const out = block
-            .replace(/^DTSTART[^\r\n]*/m, startLine)
-            .replace(/^DTEND[^\r\n]*/m, endLine);
-
-        return /^SEQUENCE:/m.test(out)
-            ? out.replace(/^SEQUENCE:[^\r\n]*/m, `SEQUENCE:${sequence}`)
-            : out.replace(/^(UID:[^\r\n]*\r?\n)/m, `$1SEQUENCE:${sequence}\r\n`);
-    });
+    return withIcsSequence(
+        editMasterVevent(masterIcs, (block) =>
+            block
+                .replace(/^DTSTART[^\r\n]*/m, startLine)
+                .replace(/^DTEND[^\r\n]*/m, endLine)),
+        sequence,
+    );
 }
 
 export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezone: string): string {

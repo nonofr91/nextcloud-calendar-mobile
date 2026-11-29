@@ -186,6 +186,7 @@
     "errorCreateFailed": "Begivenheden kunne ikke oprettes",
     "errorUpdateFailed": "Begivenheden kunne ikke opdateres",
     "errorDeleteFailed": "Begivenheden kunne ikke slettes",
+    "errorTalkRoomCleanup": "Talk-rummet kunne ikke slettes",
     "alerts": "Påmindelser",
     "availability": "Tilgængelighed",
     "availabilityBusy": "Optaget",

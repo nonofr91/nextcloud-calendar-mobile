@@ -32,6 +32,7 @@ import { isCalMode, type CalMode } from '@/features/calendar/constants';
 import { pageShowsDay } from '@/features/calendar/utils/grid';
 import { CalendarUnavailable } from '@/features/calendar/components/CalendarUnavailable';
 import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
+import { fetchEventIcs } from '@/services/nextcloud/caldav';
 import { useToast } from '@/ui/toast/ToastProvider';
 import { askRecurrenceScope } from '@/features/event/recurrenceScope';
 
@@ -131,12 +132,21 @@ export default function CalendarScreen() {
       const apply = (scope: RecurrenceEditScope) => {
         const prevStart = event.dtstart;
         const prevEnd = event.dtend;
-        void mutateAsync({
-          event,
-          input: { ...eventToInput(event, activeAccount), dtstart: nextStart, dtend: nextEnd },
-          scope,
-          datesOnly: true,
-        }).then((ok) => {
+        void (async () => {
+          // Pour une série déplacée en entier, capture du master verbatim avant
+          // mutation : l'undo restaurera cet ICS plutôt que de recalculer un
+          // décalage inverse depuis le master reparsé — faux dans l'heure
+          // répétée DST (#42). Si la capture échoue, repli sur le compensatoire.
+          const capturesMaster = event.isRecurring && scope === 'all';
+          const masterIcsBefore = capturesMaster
+            ? await fetchEventIcs(activeAccount, event.href).catch(() => undefined)
+            : undefined;
+          const ok = await mutateAsync({
+            event,
+            input: { ...eventToInput(event, activeAccount), dtstart: nextStart, dtend: nextEnd },
+            scope,
+            datesOnly: true,
+          });
           if (!ok) return;
           // Undo compensatoire : inversion du déplacement. Limité aux cas
           // symétriques — pour une exception de récurrence (scope 'this'),
@@ -156,10 +166,11 @@ export default function CalendarScreen() {
                 input: { ...eventToInput(movedEvent, activeAccount), dtstart: prevStart, dtend: prevEnd },
                 scope,
                 datesOnly: true,
+                restoreMasterIcs: masterIcsBefore,
               });
             },
           });
-        });
+        })();
       };
       const decision = decideMoveEventScope(event);
       if (decision.kind === 'prompt') {

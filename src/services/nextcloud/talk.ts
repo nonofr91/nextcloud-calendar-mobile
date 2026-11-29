@@ -43,3 +43,22 @@ export async function createTalkRoom(
   const token: string = data.ocs.data.token;
   return { token, url: `${account.baseUrl}/call/${token}` };
 }
+
+export async function deleteTalkRoom(account: Account, token: string): Promise<void> {
+  const credentials = btoa(`${account.username}:${account.appPassword}`);
+  const endpoint = `${account.baseUrl}/ocs/v2.php/apps/spreed/api/v4/room/${token}`;
+
+  const response = await trustedFetch(endpoint, {
+    method: 'DELETE',
+    headers: {
+      'OCS-APIREQUEST': 'true',
+      Accept: 'application/json',
+      Authorization: `Basic ${credentials}`,
+    },
+  });
+
+  if (!response.ok && response.status !== 404) {
+    const text = await response.text();
+    throw new Error(`Talk delete failed (${response.status}): ${text}`);
+  }
+}

@@ -3,9 +3,9 @@ import * as Crypto from 'expo-crypto';
 import dayjs from 'dayjs';
 
 import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, buildEventHref } from '@/services/nextcloud/caldav';
-import { createTalkRoom } from '@/services/nextcloud/talk';
+import { createTalkRoom, deleteTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
-import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
+import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride, withIcsSequence } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
 import { isValidTimeZone } from '@/utils/timezone';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
@@ -131,15 +131,17 @@ function withServerOrganizer(input: CreateEventInput, event: CalendarEvent): Cre
 async function resolveLocationAndDescription(
   account: Account,
   input: CreateEventInput,
-): Promise<{ location: string; description: string }> {
+): Promise<{ location: string; description: string; talkRoomToken?: string }> {
   let location = input.location ?? '';
   let description = input.description ?? '';
+  let talkRoomToken: string | undefined;
   if (input.withTalkRoom) {
     const room = await createTalkRoom(account, input.summary, input.talkRoomType ?? 'private');
     location = room.url;
     description = description ? `${description}\n\nTalk: ${room.url}` : `Talk: ${room.url}`;
+    talkRoomToken = room.token;
   }
-  return { location, description };
+  return { location, description, talkRoomToken };
 }
 
 function inputDates(input: CreateEventInput): { dtstart: Date; dtend: Date } {
@@ -258,6 +260,19 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
                     const undoMarked = undoRemoved.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
                     try {
                       await deleteEvent(account, buildEventHref(calendar, uid));
+                      // La room Talk créée par cette mutation est orpheline une
+                      // fois l'événement supprimé (#41). Échec partiel signalé à
+                      // part — l'événement, lui, est bien supprimé.
+                      if (resolved.talkRoomToken) {
+                        try {
+                          await deleteTalkRoom(account, resolved.talkRoomToken);
+                        } catch (talkError) {
+                          showToast({
+                            type: 'error',
+                            message: `${i18n.t('event.errorTalkRoomCleanup')} — ${describeMutationError(talkError)}`,
+                          });
+                        }
+                      }
                     } catch (error) {
                       await insertEvents(undoRemoved, { trackPending: false });
                       showToast({
@@ -334,8 +349,8 @@ export function useDuplicateEvent(account: Account, calendars: CalendarMeta[]) {
 
 export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
   const { showToast } = useToast();
-  return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean }, boolean>(
-    useCallback(async ({ event, input, scope = 'all', datesOnly = false }) => {
+  return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean; restoreMasterIcs?: string }, boolean>(
+    useCallback(async ({ event, input, scope = 'all', datesOnly = false, restoreMasterIcs }) => {
       const base = seriesBaseUid(event.uid);
       const snapshot = await snapshotByBase(account.id, base);
 
@@ -393,15 +408,24 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
               const masterIcs = await fetchEventIcs(account, event.href);
               const tz = extractDtstartTzid(masterIcs) ?? timezone;
               const sequence = extractSequence(masterIcs) + 1;
-              let newStart = input.dtstart;
-              let newEnd = input.dtend;
-              if (event.isRecurring) {
-                const bounds = extractDtstartDtend(masterIcs);
-                if (!bounds) throw new Error('Cannot read the series master to shift it');
-                newStart = new Date(bounds.dtstart.getTime() + deltaStart);
-                newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
+              if (event.isRecurring && restoreMasterIcs) {
+                // Undo d'un déplacement de série : restauration verbatim du master
+                // d'origine (l'heure locale y est exacte par construction), avec la
+                // séquence courante + 1. Recalculer depuis le master reparsé est
+                // faux dans l'heure répétée DST — l'heure locale ambiguë y est
+                // résolue vers une copie arbitraire (#42).
+                await updateEvent(account, event.href, withIcsSequence(restoreMasterIcs, sequence));
+              } else {
+                let newStart = input.dtstart;
+                let newEnd = input.dtend;
+                if (event.isRecurring) {
+                  const bounds = extractDtstartDtend(masterIcs);
+                  if (!bounds) throw new Error('Cannot read the series master to shift it');
+                  newStart = new Date(bounds.dtstart.getTime() + deltaStart);
+                  newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
+                }
+                await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence));
               }
-              await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence));
             } else {
               let uid = event.uid;
               let masterInput = scheduled;

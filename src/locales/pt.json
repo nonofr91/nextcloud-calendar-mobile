@@ -203,6 +203,7 @@
     "errorCreateFailed": "Falha ao criar o evento",
     "errorUpdateFailed": "Falha ao atualizar o evento",
     "errorDeleteFailed": "Falha ao eliminar o evento",
+    "errorTalkRoomCleanup": "Falha ao eliminar a sala Talk",
     "errorDuplicateFailed": "Falha ao duplicar o evento",
     "alerts": "Alertas",
     "availability": "Disponibilidade",

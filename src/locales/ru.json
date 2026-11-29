@@ -203,6 +203,7 @@
     "errorCreateFailed": "Не удалось создать событие",
     "errorUpdateFailed": "Не удалось обновить событие",
     "errorDeleteFailed": "Не удалось удалить событие",
+    "errorTalkRoomCleanup": "Не удалось удалить комнату Talk",
     "errorDuplicateFailed": "Не удалось дублировать событие",
     "alerts": "Напоминания",
     "availability": "Доступность",

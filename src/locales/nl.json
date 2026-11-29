@@ -203,6 +203,7 @@
     "errorCreateFailed": "Aanmaken van afspraak mislukt",
     "errorUpdateFailed": "Bijwerken van afspraak mislukt",
     "errorDeleteFailed": "Verwijderen van afspraak mislukt",
+    "errorTalkRoomCleanup": "Verwijderen van Talk-kamer mislukt",
     "errorDuplicateFailed": "Dupliceren van afspraak mislukt",
     "alerts": "Herinneringen",
     "availability": "Beschikbaarheid",
