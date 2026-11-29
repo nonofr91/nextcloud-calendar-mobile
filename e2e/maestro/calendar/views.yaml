@@ -5,15 +5,24 @@ appId: com.soluce.nextcloudcalendar
     env: { TITLE: "E2E seed" }
 - tapOn:
     id: calendar-mode-day
+- tapOn:
+    id: gesture-hints-ok
+    optional: true
 - assertVisible:
     id: calendar-mode-day
     selected: true
 - extendedWaitUntil: { visible: "E2E seed", timeout: 15000 }
 - tapOn:
     id: calendar-mode-3days
+- tapOn:
+    id: gesture-hints-ok
+    optional: true
 - extendedWaitUntil: { visible: "E2E seed", timeout: 15000 }
 - tapOn:
     id: calendar-mode-week
+- tapOn:
+    id: gesture-hints-ok
+    optional: true
 - extendedWaitUntil: { visible: "E2E seed", timeout: 15000 }
 - tapOn:
     id: calendar-mode-month

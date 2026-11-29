@@ -108,6 +108,7 @@ export const useSettingsStore = create<SettingsState>()(
         reduceMotion: state.reduceMotion,
         talkOpenMode: state.talkOpenMode,
         defaultCalendarByAccount: state.defaultCalendarByAccount,
+        gestureHintsSeen: state.gestureHintsSeen,
       }),
     }
   )

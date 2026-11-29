@@ -95,7 +95,7 @@
     "authLostBanner": "Session udløbet — tryk for at genoprette forbindelsen",
     "goToDate": "Gå til dato",
     "gestureHintsTitle": "Kalenderbevægelser",
-    "gestureHintMove": "Træk en begivenhed for at flytte den",
+    "gestureHintMove": "Hold en begivenhed og træk den for at flytte den",
     "gestureHintResize": "Træk i toppen eller bunden af en begivenhed for at justere dens varighed",
     "gestureHintCreate": "Langt tryk på et tomt område for at oprette en begivenhed",
     "gestureHintsOk": "Forstået",

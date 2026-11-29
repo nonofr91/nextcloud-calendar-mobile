@@ -8,6 +8,7 @@ import type { GridEvent } from '../utils/toGridEvents';
 import { contrastFor } from '../utils/eventInk';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { LONG_PRESS_MS } from '../constants';
+import { MIN_RESIZE_DURATION_MIN } from '../utils/hitTest';
 
 interface Props {
   event: GridEvent;
@@ -30,6 +31,13 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
   const ink = contrastFor(color);
   const { formatTime } = useTimeFormat();
   const durationMin = dayjs(event.end).diff(event.start, 'minute');
+  const full = event._event;
+  const resizable =
+    durationMin >= MIN_RESIZE_DURATION_MIN &&
+    !full.isTask &&
+    !full.readOnly &&
+    event.start.getTime() === full.dtstart.getTime() &&
+    event.end.getTime() === full.dtend.getTime();
   const isTask = !!event._event.isTask;
   const taskDone = !!event._event.taskCompleted;
 
@@ -95,7 +103,7 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
             )}
           </View>
         </View>
-        {durationMin >= 30 && (
+        {resizable && (
           <>
             <View
               testID={`event-grip-top-${event._event.uid}`}

@@ -40,9 +40,16 @@ describe('TimeGridEvent resize grips', () => {
     expect(getByTestId('event-grip-bottom-long-ev')).toBeTruthy();
   });
 
-  it('shows grips at exactly 30 minutes', () => {
-    const { getByTestId } = renderEvent(gridEvent('half-ev', 30));
-    expect(getByTestId('event-grip-top-half-ev')).toBeTruthy();
+  it('hides grips below the 45-minute resize threshold (move-only events)', () => {
+    const { queryByTestId } = renderEvent(gridEvent('half-ev', 30));
+    expect(queryByTestId('event-grip-top-half-ev')).toBeNull();
+    const { queryByTestId: q44 } = renderEvent(gridEvent('almost-ev', 44));
+    expect(q44('event-grip-top-almost-ev')).toBeNull();
+  });
+
+  it('shows grips at exactly 45 minutes', () => {
+    const { getByTestId } = renderEvent(gridEvent('exact-ev', 45));
+    expect(getByTestId('event-grip-top-exact-ev')).toBeTruthy();
   });
 
   it('hides grips for short events without room', () => {

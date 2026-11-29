@@ -18,7 +18,7 @@ describe('GestureHintsSheet', () => {
     const { getByTestId, getByText } = render(
       <GestureHintsSheet visible onClose={() => {}} onAcknowledge={onAcknowledge} />,
     );
-    expect(getByText('Drag an event to move it')).toBeTruthy();
+    expect(getByText('Hold an event, then drag it to move it')).toBeTruthy();
     expect(getByText('Pull the top or bottom of an event to adjust its duration')).toBeTruthy();
     expect(getByText('Long-press an empty area to create an event')).toBeTruthy();
 

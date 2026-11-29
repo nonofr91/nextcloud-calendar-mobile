@@ -95,7 +95,7 @@
     "authLostBanner": "Session expired — tap to reconnect",
     "goToDate": "Go to date",
     "gestureHintsTitle": "Calendar gestures",
-    "gestureHintMove": "Drag an event to move it",
+    "gestureHintMove": "Hold an event, then drag it to move it",
     "gestureHintResize": "Pull the top or bottom of an event to adjust its duration",
     "gestureHintCreate": "Long-press an empty area to create an event",
     "gestureHintsOk": "Got it",
