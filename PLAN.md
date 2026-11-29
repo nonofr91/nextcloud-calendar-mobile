@@ -8,7 +8,7 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [x] Batch A — Toast + undo — mergé (#39, `277c81e9`). Reste issue #40 → voir writeQueue
 - [x] Batch B — Synchro visible — mergé (#43, `774bfc43`). PTR quasi-inatteignable documenté ; drawer tappable = chemin principal
 - [x] Batch C — Formulaire événement — **MERGÉ dans fork/dev 2026-11-29 (#46)**, validée émulateur, bug perte de brouillon corrigé + couvert par tests d'écran.
-- [ ] Batch D — Aller à la date (titre tappable)
+- [~] Batch D — Aller à la date — PR #47 ouverte, validée émulateur (sheet année+grille mois, navigation universelle tous modes), capture postée
 - [ ] Batch E — Découvrabilité gestes (coach marks, poignées resize)
 - [ ] Batch F — États vides & skeletons (+ clignotement « Aucun événement » pendant synchro)
 - [ ] Batch G — Accessibilité réelle
