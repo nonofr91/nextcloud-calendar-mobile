@@ -140,4 +140,26 @@ describe('useCalendarData loading overlay', () => {
     expect(start.getTime()).toBeLessThan(new Date('2026-06-15T00:00:00Z').getTime());
     expect(end.getTime()).toBeGreaterThan(new Date('2026-06-15T00:00:00Z').getTime());
   });
+it('does not re-center the agenda window within the margin, re-centers beyond it', () => {
+    const wideWindows = () => (useEventsForRange as jest.Mock).mock.calls
+      .map((c) => ({ start: c[1] as Date, end: c[2] as Date }))
+      .filter(({ start, end }) => (end.getTime() - start.getTime()) > 200 * 86400000);
+
+    const { rerender } = renderHook(
+      ({ date }: { date: Date }) => useCalendarData(date, true),
+      { initialProps: { date: new Date('2026-06-15T12:00:00Z') } },
+    );
+    const initial = wideWindows().at(-1)!;
+
+    rerender({ date: new Date('2026-07-20T12:00:00Z') });
+    const withinMargin = wideWindows().at(-1)!;
+    expect(withinMargin.start.getTime()).toBe(initial.start.getTime());
+    expect(withinMargin.end.getTime()).toBe(initial.end.getTime());
+
+    rerender({ date: new Date('2026-10-20T12:00:00Z') });
+    const beyondMargin = wideWindows().at(-1)!;
+    expect(beyondMargin.start.getTime()).not.toBe(initial.start.getTime());
+    expect(beyondMargin.start.getTime()).toBeLessThan(new Date('2026-10-20T00:00:00Z').getTime());
+    expect(beyondMargin.end.getTime()).toBeGreaterThan(new Date('2026-10-20T00:00:00Z').getTime());
+  });
 });

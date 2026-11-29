@@ -16,6 +16,7 @@ import { AGENDA_QUERY_RADIUS_DAYS } from '../utils/agendaSections';
 import type { CalendarEvent } from '@/types';
 
 const RETRY_DELAYS_MS = [15000, 30000, 60000];
+const AGENDA_RECENTER_MARGIN_DAYS = 30;
 
 export function useCalendarData(date: Date, agendaEnabled = false) {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -31,12 +32,26 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
 
   const dbEvents = useEventsForRange(activeAccountId ?? '', start, end);
   const agendaMonth = dayjs(date).startOf('month').valueOf();
+  const agendaRangeRef = useRef<{ start: Date; end: Date } | null>(null);
   const agendaRange = useMemo(() => {
     const center = dayjs(agendaMonth);
-    return {
+    const current = agendaRangeRef.current;
+    if (current) {
+      const daysSinceStart = center.diff(dayjs(current.start), 'day');
+      const daysUntilEnd = dayjs(current.end).diff(center.endOf('month'), 'day');
+      if (
+        daysSinceStart >= AGENDA_RECENTER_MARGIN_DAYS
+        && daysUntilEnd >= AGENDA_RECENTER_MARGIN_DAYS
+      ) {
+        return current;
+      }
+    }
+    const next = {
       start: center.subtract(AGENDA_QUERY_RADIUS_DAYS, 'day').startOf('day').toDate(),
       end: center.add(AGENDA_QUERY_RADIUS_DAYS, 'day').endOf('day').toDate(),
     };
+    agendaRangeRef.current = next;
+    return next;
   }, [agendaMonth]);
   const agendaDbEvents = useEventsForRange(
     agendaEnabled ? activeAccountId ?? '' : '', agendaRange.start, agendaRange.end,
