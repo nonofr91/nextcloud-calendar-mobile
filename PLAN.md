@@ -17,6 +17,15 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [ ] Batch J — Détail événement (menu, occurrence/série)
 - [ ] Perf transverse — priorisation file watermelon (écritures user vs synchros ; 16,8s et 24s observés)
 
+## Batch C — DÉCISIONS DESIGN ACTÉES (mockups /tmp/batchc-mockups/, arbitrage utilisateur 2026-11-29)
+
+1. **CTA = Option A** : bouton « Enregistrer » sticky bas de formulaire (pouce-friendly), désactivé grisé tant que titre vide ; coche header SUPPRIMÉE (une seule sortie d'action)
+2. **Durée** : chip « 1 h 30 » sous champs début/fin + raccourcis 30m/1h/2h repositionnant la fin
+3. **Dialog abandon** : si dirty (comparaison initialValues) — intercepte bouton ‹ ET geste back Android (usePreventRemove / beforeRemove expo-router) ; « Continuer l'édition » primaire, « Quitter sans enregistrer » destructif en second
+4. **Erreur serveur** : bannière non-modale haut de formulaire, saisie conservée, réessai possible ; scroll auto vers 1er champ en erreur validation (scrollToField existe)
+
+Implémentation : durée d'abord (pur interne form), puis dirty+dialog, puis CTA (état titre à exposer depuis EventForm vers écrans parents via useImperativeHandle ou callback), puis bannière erreur. Écrans parents : app/event/new.tsx, app/event/edit/[uid].tsx.
+
 ## Batch C — scope analysé (EventForm.tsx lu)
 
 1. **Confirmation d'abandon** — absent : `router.back()` (new.tsx:56, edit/[uid].tsx:99) perd la saisie sans avertir. Prévoir dirty-tracking comparant aux `initialValues` + dialog de confirmation (quitter sans enregistrer / continuer l'édition). Attention geste back Android + bouton header.
