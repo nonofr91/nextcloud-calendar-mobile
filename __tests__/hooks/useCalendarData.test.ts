@@ -159,4 +159,28 @@ describe('useCalendarData sync visibility', () => {
     const forced = mockSync.mock.calls.some((args) => args[5] === true);
     expect(forced).toBe(true);
   });
+
+  it('userRefreshing stays false for automatic syncs and true only around user refreshes', async () => {
+    const { result } = renderHook(() => useCalendarData(new Date('2026-09-15')));
+    await flush();
+    expect(result.current.userRefreshing).toBe(false);
+    expect(result.current.showSmallLoader).toBe(false);
+    act(() => { result.current.retrySync(); });
+    expect(result.current.userRefreshing).toBe(true);
+    await flush();
+    expect(result.current.userRefreshing).toBe(false);
+  });
+
+  it('drawer refresh request marks user refresh and forces the fetch', async () => {
+    const { result } = renderHook(() => useCalendarData(new Date('2026-09-15')));
+    await flush();
+    const callsBefore = mockSync.mock.calls.length;
+    act(() => { useSyncStatusStore.getState().requestRefresh(); });
+    expect(result.current.userRefreshing).toBe(true);
+    await flush();
+    expect(result.current.userRefreshing).toBe(false);
+    expect(mockSync.mock.calls.length).toBeGreaterThan(callsBefore);
+    const forced = mockSync.mock.calls.some((args) => args[5] === true);
+    expect(forced).toBe(true);
+  });
 });

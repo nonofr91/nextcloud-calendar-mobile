@@ -85,7 +85,7 @@ export default function CalendarScreen() {
 
   const { hourRowHeight, cellHeight, commitZoom } = useZoom();
   const {
-    activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, syncing, retrySync,
+    activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, userRefreshing, retrySync,
   } = useCalendarData(fetchDate, viewMode === 'schedule');
   const insets = useSafeAreaInsets();
   const drawer = useCalendarDrawer();
@@ -262,7 +262,7 @@ export default function CalendarScreen() {
               onPressCell={handlePressCell}
               onVisibleDateChange={nav.setAgendaVisibleDate}
               onRefresh={retrySync}
-              refreshing={syncing}
+              refreshing={userRefreshing}
             />
           )}
         </ViewLayer>

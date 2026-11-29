@@ -51,6 +51,14 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const setSyncFailed = useSyncStatusStore((s) => s.setSyncFailed);
   const refreshNonce = useSyncStatusStore((s) => s.refreshNonce);
   const forceNextSyncRef = useRef(false);
+  const [userRefreshing, setUserRefreshing] = useState(false);
+  const userRefreshRef = useRef(false);
+
+  const markUserRefresh = useCallback(() => {
+    forceNextSyncRef.current = true;
+    userRefreshRef.current = true;
+    setUserRefreshing(true);
+  }, []);
 
   const windowKey = `${activeAccount?.id ?? ''}|${start.getTime()}|${end.getTime()}`;
   const windowKeyRef = useRef(windowKey);
@@ -77,9 +85,17 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const retrySync = useCallback(() => {
     attemptsRef.current = 0;
     clearRetryTimer();
-    forceNextSyncRef.current = true;
+    markUserRefresh();
     setRetryNonce((n) => n + 1);
-  }, [clearRetryTimer]);
+  }, [clearRetryTimer, markUserRefresh]);
+
+  const prevRefreshNonceRef = useRef(refreshNonce);
+  useEffect(() => {
+    if (prevRefreshNonceRef.current !== refreshNonce) {
+      prevRefreshNonceRef.current = refreshNonce;
+      markUserRefresh();
+    }
+  }, [refreshNonce, markUserRefresh]);
 
   const prevAccountRef = useRef(activeAccount?.id);
   useEffect(() => {
@@ -97,11 +113,21 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   }, [online]);
 
   useEffect(() => {
-    if (!activeAccount || calendars.length === 0) return;
+    const cancelUserRefresh = () => {
+      if (userRefreshRef.current) {
+        userRefreshRef.current = false;
+        setUserRefreshing(false);
+      }
+    };
+    if (!activeAccount || calendars.length === 0) {
+      cancelUserRefresh();
+      return;
+    }
     if (calendars.some((c) => c.accountId !== activeAccount.id)) {
       if (__DEV__) {
         console.warn('[useCalendarData] stale calendars for account, skipping sync', activeAccount.id);
       }
+      cancelUserRefresh();
       return;
     }
     let active = true;
@@ -127,7 +153,13 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
           scheduleRetry();
         }
       } finally {
-        if (active) setSyncing(false);
+        if (active) {
+          setSyncing(false);
+          if (userRefreshRef.current) {
+            userRefreshRef.current = false;
+            setUserRefreshing(false);
+          }
+        }
       }
     })();
     return () => {
@@ -163,7 +195,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   }, [activeAccountId]);
 
   const showFullOverlay = !hadEventsRef.current && syncing && allEvents.length === 0;
-  const showSmallLoader = (syncing || calsFetching) && !showFullOverlay;
+  const showSmallLoader = (syncing || calsFetching) && !showFullOverlay && !userRefreshing;
 
-  return { activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, syncing, syncFailed, retrySync };
+  return { activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, syncing, userRefreshing, syncFailed, retrySync };
 }
