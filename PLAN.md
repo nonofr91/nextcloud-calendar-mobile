@@ -1,0 +1,104 @@
+# Plan UX — Nextcloud Calendar mobile
+
+Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix/<batch>` depuis `dev` → implémentation → tests jest + tsc → validation émulateur avec captures → PR fork → merge squash dans `dev`. Commits `chore(penpot)` séparés des commits code. Vérifier recouvrement avec PRs upstream avant chaque batch.
+
+## État
+
+- [x] Phase 0 — infra Penpot (#38), design Toast, email arbitrage Charles
+- [x] Batch A — Toast + undo — mergé (#39, `277c81e9`). Reste issue #40 → voir writeQueue
+- [x] Batch B — Synchro visible — mergé (#43, `774bfc43`). PTR quasi-inatteignable documenté ; drawer tappable = chemin principal
+- [ ] Batch C — Formulaire événement — **en cours, branche `fix/event-form-ux` créée**
+- [ ] Batch D — Aller à la date (titre tappable)
+- [ ] Batch E — Découvrabilité gestes (coach marks, poignées resize)
+- [ ] Batch F — États vides & skeletons (+ clignotement « Aucun événement » pendant synchro)
+- [ ] Batch G — Accessibilité réelle
+- [ ] Batch H — Réglages synchro + bug report enrichi
+- [ ] Batch I — Recherche (texte libre, clear recents)
+- [ ] Batch J — Détail événement (menu, occurrence/série)
+- [ ] Perf transverse — priorisation file watermelon (écritures user vs synchros ; 16,8s et 24s observés)
+
+## Batch C — scope analysé (EventForm.tsx lu)
+
+1. **Confirmation d'abandon** — absent : `router.back()` (new.tsx:56, edit/[uid].tsx:99) perd la saisie sans avertir. Prévoir dirty-tracking comparant aux `initialValues` + dialog de confirmation (quitter sans enregistrer / continuer l'édition). Attention geste back Android + bouton header.
+2. **CTA save** — aujourd'hui simple coche en header (top-right), peu visible, facilement masquée par la pilule Tools dev. Viser CTA primaire proéminent (bas de formulaire ou header renforcé), désactivé tant que titre vide.
+3. **Durée** — durée conservée au déplacement du début (l.131-136) mais **jamais affichée** ; ajouter affichage durée calculée + ajustement rapide ?
+4. **Erreurs** — inline déjà présentes (titleError/calendarError/endError) ; manque remontée d'erreur submit serveur et scroll vers le champ en erreur (scrollToField existe).
+
+Détails existants : `useImperativeHandle` expose `submit()` — le bouton save vit dans les écrans parents (app/event/new.tsx, app/event/edit/[uid].tsx), pas dans EventForm.
+
+
+## Investigation perf file Watermelon (2026-11-29) — diagnostic
+
+Contexte : `removeWhere` user a attendu 16,8 s (toast delete retardé) ; `syncCalendars` write de 24 s au scroll arrière rapide. Watermelon sérialise TOUS les writers dans une file unique — pas de priorité.
+
+### État des lieux (lu dans src/database/sync.ts)
+
+**Déjà bon** :
+- Réseau HORS des writers (`fetchEvents`/`fetchEventsByHrefs` avant `safeWrite`) — la file n'est pas bloquée par le réseau
+- Voie delta : `eventUnchanged(r, remote)` skip les updates inchangés (l.~602) ; matching par href via `collectByHref` chunké (200)
+- `safeWrite` avec mesure de durée (30 s) — d'où viennent les warnings lents
+
+**Goulots identifiés** :
+1. **Voie full-sync réécrit TOUT** (sync.ts ~546-561) : `prepareMarkAsDeleted` de tous les événements existants dans la plage + recréation de tous les events fetched — sans diff. Chaque full sync = réécriture massive + perte des ids watermelon (invalide tous les observers, re-render total). Déclenchée par : première synchro, `needsHorizonReset` (**scroll lointain = élargissement horizon**), reset token serveur.
+2. **Cascade scroll** : expansion de plage × 13 calendriers × possibles full syncs = congestion exponentielle. La coordination `visibleSyncLanes` existe (une lane par clé, pending coalescé) mais à vérifier si l'expansion passe par là.
+3. **Fairness** : un seul `db.batch` géant par synchro = une transaction longue pendant laquelle les writes utilisateur attendent. Chunking possible mais tradeoff overhead.
+
+### Plan d'action perf (ordre de valeur)
+
+A. **Diff en full-sync** : réutiliser le matching de la voie delta — comparer par clé, update seulement si `!eventUnchanged`, create seulement les nouveaux, delete seulement les absents. Gain massif sur resyncs répétées. ATTENTION : la voie full matche par href côté delta ; en full la comparaison doit utiliser la même logique de clés (`rowKey`/`eventKey`) + gérer les occurrences dupliquées (claimedKeys).
+B. **Vérifier/trouver comment expansion déclenche les synchros** (`expansionHorizon`, `needsHorizonReset`) — coalescer/debouncer les élargissements rapides.
+C. **Évaluer chunking des gros batchs** en writers séquentiels plus petits pour laisser passer les écritures utilisateur (mesurer avant/après).
+D. Vérifier que `writeEvent` ne réécrit pas de champs dérivés inutiles qui invalident le diff.
+
+
+### Suspect principal pour les 24 s — ping-pong couleur dans `syncCalendars` (sync.ts ~170-190)
+
+La détection `stale` compare `ev.color` à la couleur du calendrier pour TOUS les événements. Si un événement porte sa propre couleur ICS (COLOR property — ex. anniversaires), ou si le format diffère (casse, #, alpha, undefined), la sync réécrit en couleur calendrier — puis la synchro d'événements suivante les réécrit en couleur ICS → **boucle de réécriture permanente de tous les événements à chaque syncCalendars**. Vérifier : (1) `colorProp`/parse — la couleur event vient-elle de l'ICS ou toujours de `meta.color` (lignes 293/437/516 caldav-parse.ts) ; (2) si `meta.color` peut être undefined → `Q.notEq(undefined)` matche tout. Si confirmé : exclure les événements à couleur propre du backfill couleur, ne backfiller que ceux sans couleur explicite (nécessite un flag ou comparaison à l'ancienne couleur calendrier), et normaliser le format à l'écriture.
+
+Ordre révisé : vérifier ce suspect d'abord (causatif des 24 s observés lors du scroll), puis item A (diff full-sync) du plan initial.
+
+
+### Findings writeEvent/eventUnchanged (lu)
+
+- `row.color` = couleur calendrier héritée (`ev.color` = meta.color au parse, toujours) ; `row.eventColor` = couleur propre ICS (séparée, bon design)
+- Format calendrier = `rawColor.slice(0,7)` SANS lowercase ; couleurs ICS event normalisées lowercase — mais events héritent meta.color verbatim donc formats cohérents en théorie
+- `eventUnchanged` compare TOUT y compris color/eventColor — delta skip robuste
+
+### Vérification empirique requise (avant de coder le fix)
+
+Le mécanisme théorique du ping-pong couleur ne tient pas (même source des deux côtés) — la cause des 24 s doit être mesurée, pas devinée. Méthode : `adb root` sur émulateur, pull `/data/data/com.soluce.nextcloudcalendar/databases/*.db` (watermelon sqlite), requêtes :
+1. `SELECT calendar_id, color, COUNT(*) FROM events GROUP BY 1,2` vs couleurs des calendars → combien d'events diffèrent de la couleur calendrier
+2. Vérifier si syncCalendars rewrite en boucle : timestamps/count des `_changed` dans events après 2 synchros consécutives
+3. Mesurer la taille réelle des batchs (compter events total)
+Si pas de ping-pong : la cause des 24 s est ailleurs — profilER avec un log du nombre d'ops par batch dans safeWrite (ajouter ops.length au warning lent). C'est la première instrumentation à écrire.
+
+
+### RÉSULTAT mesure empirique (émulateur, watermelon.db pullée)
+
+- 529 events / 16 calendriers dans les données de test
+- **Zéro mismatch couleur** event↔calendrier dans l'état actuel — le ping-pong couleur n'est pas confirmé (meta.color utilisé uniformément). Suspect abandonné.
+- Conséquence : les 24 s de `syncCalendars` n'étaient pas du travail sqlite mais très probablement **l'attente dans la file** derrière les writers de synchro en cascade (safeWrite mesure vraisemblablement le temps total incluant l'attente — à vérifier dans le code de safeWrite). 
+
+### Direction confirmée pour l'implémentation
+
+1. **Item A — diff en full-sync** = LE fix principal confirmé (le delete-all+recreate-all est le seul mécanisme capable de produire des writers de plusieurs secondes qui congestione la file)
+2. **Instrumentation** : ajouter `ops.length` au warning safeWrite pour mesurer la taille réelle des batchs (à faire en premier, cheap)
+3. Vérifier ce que safeWrite mesure (attente file incluse ou non) — si oui, logger les deux durées séparément
+4. Priorité des écritures utilisateur : watermelon ne supporte pas les priorités — la vraie solution est de rendre les writers de synchro petits/rapides (item A) + afficher le toast AVANT l'écriture locale (découplage UX/durabilité)
+
+
+### BREAKTHROUGH mesures instrumentées (2026-11-29 soir) — le vrai goulot n'est pas les écritures
+
+Instrumentation `batchLogged` (ops + ms par db.batch, par chemin de synchro) sur émulateur :
+
+| Scénario | Mesure |
+|----------|--------|
+| Scroll stress (40 flings) | `syncDelta-incremental: 1 ops in 19073ms` puis `1 ops in 10175ms` |
+| Même synchro au repos | `syncDelta-incremental: 1 ops in 585ms` |
+
+**1 seule op sqlite prend 32× plus de temps pendant le scroll qu'au repos.** Ce n'est NI le volume d'ops, NI sqlite — c'est la **congestion du thread JS pendant le scroll** (re-renders continus de l'agenda, requêtes useEventsForRange re-souscrites à chaque changement de plage visible, expansion des occurrences récurrentes en CPU). Tout est retardé : writers, réseau, timers.
+
+Conséquences :
+1. PR #44 (diff full-sync) reste correcte mais ne traite PAS le problème ressenti — le reset d'horizon n'arrive que tous les ~6 mois.
+2. Le vrai travail perf = le rendu au scroll : profiler `useEventsForRange`, expansion des occurrences, normalizeEvents, construction des sections agenda. Pistes : mémoïsation, debounce de la plage visible, InteractionManager pour différer les synchros pendant le scroll.
+3. UX mitigation rapide possible : afficher le toast AVANT l'écriture locale.
