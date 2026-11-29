@@ -1,5 +1,6 @@
 import type {Attendee, EventStatus, EventTransp, RecurrenceRule} from '@/types';
 import {minutesToTrigger, NO_ALARM_PROP} from '@/features/notifications/alerts';
+import {vtimezoneLines} from '@/utils/vtimezone';
 
 const PRODID = '-//Nextcloud Calendar Mobile//EN';
 
@@ -152,11 +153,12 @@ function attendeeLines(attendees: Attendee[]): string[] {
     });
 }
 
-function serialize(veventBody: string[]): string {
+function serialize(veventBody: string[], calendarLines: string[] = []): string {
     return [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
         `PRODID:${PRODID}`,
+        ...calendarLines,
         'BEGIN:VEVENT',
         ...veventBody,
         'END:VEVENT',
@@ -166,7 +168,11 @@ function serialize(veventBody: string[]): string {
         .join('');
 }
 
-type ExtraLines = { extraLines?: string[] };
+type ExtraLines = {
+    extraLines?: string[];
+    /** Extra VCALENDAR-level lines (e.g. VTIMEZONE blocks preserved from a rewrite). */
+    calendarLines?: string[];
+};
 
 export interface BuildIcsParams extends ExtraLines {
     uid: string;
@@ -209,7 +215,8 @@ export function buildIcs(params: BuildIcsParams): string {
         sequence = 0,
         status,
         transp,
-        extraLines = []
+        extraLines = [],
+        calendarLines = []
     } = params;
 
     return serialize([
@@ -224,7 +231,7 @@ export function buildIcs(params: BuildIcsParams): string {
         ...schedulingLines(organizerName, organizerEmail, attendees),
         ...extraLines,
         ...alarmLines(alarms),
-    ]);
+    ], [...vtimezoneLines(timezone, dtstart), ...calendarLines]);
 }
 
 export type BuildAllDayIcsParams = Omit<BuildIcsParams, 'timezone'>;
@@ -246,7 +253,8 @@ export function buildAllDayIcs(params: BuildAllDayIcsParams): string {
         sequence = 0,
         status,
         transp,
-        extraLines = []
+        extraLines = [],
+        calendarLines = []
     } = params;
     const endExclusive = new Date(dtend.getFullYear(), dtend.getMonth(), dtend.getDate() + 1);
 
@@ -262,10 +270,12 @@ export function buildAllDayIcs(params: BuildAllDayIcsParams): string {
         ...schedulingLines(organizerName, organizerEmail, attendees),
         ...extraLines,
         ...alarmLines(alarms),
-    ]);
+    ], calendarLines);
 }
 
-export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date; allDay?: boolean }): string {
+export function buildExceptionIcs(
+    params: BuildIcsParams & { recurrenceId: Date; allDay?: boolean; recurrenceIdTzid?: string },
+): string {
     const {
         uid,
         summary,
@@ -284,10 +294,14 @@ export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date;
         sequence = 0,
         status,
         transp,
-        extraLines = []
+        extraLines = [],
+        calendarLines = []
     } = params;
     // RECURRENCE-ID must have the master DTSTART's value type: DATE for an all-day series.
     const endExclusive = new Date(dtend.getFullYear(), dtend.getMonth(), dtend.getDate() + 1);
+    // RECURRENCE-ID identifies the occurrence in the master's coordinates:
+    // it must keep the master's TZID even when the exception overrides it.
+    const ridTzid = params.recurrenceIdTzid ?? timezone;
     const dates = allDay
         ? [
             `RECURRENCE-ID;VALUE=DATE:${dateStamp(recurrenceId)}`,
@@ -295,7 +309,7 @@ export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date;
             `DTEND;VALUE=DATE:${dateStamp(endExclusive)}`,
         ]
         : [
-            `RECURRENCE-ID;TZID=${timezone}:${localStamp(recurrenceId, timezone)}`,
+            `RECURRENCE-ID;TZID=${ridTzid}:${localStamp(recurrenceId, ridTzid)}`,
             `DTSTART;TZID=${timezone}:${localStamp(dtstart, timezone)}`,
             `DTEND;TZID=${timezone}:${localStamp(dtend, timezone)}`,
         ];
@@ -312,7 +326,7 @@ export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date;
         ...schedulingLines(organizerName, organizerEmail, attendees),
         ...extraLines,
         ...alarmLines(alarms),
-    ]);
+    ], [...vtimezoneLines(timezone, dtstart), ...calendarLines]);
 }
 
 function editMasterVevent(ics: string, edit: (block: string) => string): string {
@@ -367,7 +381,25 @@ export function upsertOverride(masterIcs: string, overrideIcs: string): string {
     const recurrenceId = override.match(/^RECURRENCE-ID[^\r\n]*/m)![0];
     const kept = masterIcs.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r?\n?/g, (block) =>
         block.match(/^RECURRENCE-ID[^\r\n]*/m)?.[0] === recurrenceId ? '' : block);
-    return kept.replace(/END:VCALENDAR\s*$/, `${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
+    // An override in a zone absent from the series must carry its VTIMEZONE along,
+    // otherwise its TZID references nothing and clients fall back to UTC-ish guesses.
+    const masterTzids = new Set(
+        [...masterIcs.matchAll(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE/g)]
+            .map((m) => m[0].match(/^TZID:([^\r\n]+)/m)?.[1])
+            .filter(Boolean),
+    );
+    const seen = new Set(masterTzids);
+    const missingVtimezones = [...overrideIcs.matchAll(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\r?\n?/g)]
+        .map((m) => m[0])
+        .filter((block) => {
+            const tzid = block.match(/^TZID:([^\r\n]+)/m)?.[1];
+            if (!tzid || seen.has(tzid)) return false;
+            seen.add(tzid);
+            return true;
+        })
+        .map((block) => block.replace(/\r?\n?$/, '\r\n'))
+        .join('');
+    return kept.replace(/END:VCALENDAR\s*$/, `${missingVtimezones}${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
 }
 
 export function truncateRruleUntil(masterIcs: string, newUntil: Date): string {

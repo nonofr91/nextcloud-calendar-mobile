@@ -7,8 +7,8 @@ import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, buildEven
 import { createTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
 import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
-import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
-import { isValidTimeZone } from '@/utils/timezone';
+import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines, extractVtimezoneLines } from '@/utils/caldav-parse';
+import { isValidTimeZone, resolveAccountTimezone, shiftWallInstant, wallDiffMs } from '@/utils/timezone';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
@@ -28,11 +28,24 @@ import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, Recurrence
 
 const TALK_URL_PATTERN = /\/call\//;
 
+/**
+ * Wall-clock deltas when `tz` is given: how much the clock digits move in the event zone.
+ * Recurrence is anchored to wall time (10:00 every Monday means 10:00 whatever the season),
+ * so a series shift must carry wall time — a raw UTC delta measured on the edited occurrence
+ * drifts when the master's offsets differ (divergent DST calendars across zones).
+ */
 export function seriesDeltas(
   occurrence: { dtstart: Date; dtend: Date },
   nextStart: Date,
   nextEnd: Date,
+  tz?: string | null,
 ): { deltaStart: number; deltaEnd: number } {
+  if (tz && isValidTimeZone(tz)) {
+    return {
+      deltaStart: wallDiffMs(nextStart, occurrence.dtstart, tz),
+      deltaEnd: wallDiffMs(nextEnd, occurrence.dtend, tz),
+    };
+  }
   return {
     deltaStart: nextStart.getTime() - occurrence.dtstart.getTime(),
     deltaEnd: nextEnd.getTime() - occurrence.dtend.getTime(),
@@ -44,11 +57,14 @@ export function shiftedMasterInput(
   masterBounds: { dtstart: Date; dtend: Date },
   deltaStart: number,
   deltaEnd: number,
+  tz?: string | null,
 ): CreateEventInput {
+  const shift = (d: Date, delta: number) =>
+    tz && isValidTimeZone(tz) ? shiftWallInstant(d, delta, tz) : new Date(d.getTime() + delta);
   return {
     ...input,
-    dtstart: new Date(masterBounds.dtstart.getTime() + deltaStart),
-    dtend: new Date(masterBounds.dtend.getTime() + deltaEnd),
+    dtstart: shift(masterBounds.dtstart, deltaStart),
+    dtend: shift(masterBounds.dtend, deltaEnd),
   };
 }
 
@@ -74,9 +90,22 @@ export function useAction<V>(run: (value: V) => Promise<void>): {
 }
 
 function resolveTimezone(account: Account): string {
-  if (account.timezone && isValidTimeZone(account.timezone)) return account.timezone;
-  const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return isValidTimeZone(deviceTz) ? deviceTz : 'UTC';
+  return resolveAccountTimezone(account);
+}
+
+/** A valid per-event override from the form, or undefined to fall back. */
+function inputTimezone(input: CreateEventInput): string | undefined {
+  return input.timezone && isValidTimeZone(input.timezone) ? input.timezone : undefined;
+}
+
+/**
+ * The TZID of the series master, when Intl can resolve it. A non-IANA TZID
+ * (e.g. "W. Europe Standard Time") can't produce wall stamps or offsets —
+ * callers fall back rather than write an unresolvable zone.
+ */
+function masterTzid(ics: string): string | undefined {
+  const tzid = extractDtstartTzid(ics);
+  return tzid && isValidTimeZone(tzid) ? tzid : undefined;
 }
 
 function resolveCalendar(calendars: CalendarMeta[], calendarId: string): CalendarMeta | undefined {
@@ -98,6 +127,7 @@ function buildIcsForInput(
   timezone: string,
   sequence = 0,
   extraLines: string[] = [],
+  calendarLines: string[] = [],
 ): string {
   const alarms = resolveAlarms(input);
   const extras = input.rrule
@@ -109,14 +139,14 @@ function buildIcsForInput(
         dtstart: input.dtstart, dtend: input.dtend,
         organizerEmail: input.organizerEmail, organizerName: input.organizerName,
         attendees: input.attendees, rrule: input.rrule, alarms,
-        sequence, status: input.status, transp: input.transp, extraLines: extras,
+        sequence, status: input.status, transp: input.transp, extraLines: extras, calendarLines,
       })
     : buildIcs({
         uid, summary: input.summary, description, location, geo: input.geo,
         dtstart: input.dtstart, dtend: input.dtend,
         organizerEmail: input.organizerEmail, organizerName: input.organizerName,
         attendees: input.attendees, timezone, rrule: input.rrule, alarms,
-        sequence, status: input.status, transp: input.transp, extraLines: extras,
+        sequence, status: input.status, transp: input.transp, extraLines: extras, calendarLines,
       });
 }
 
@@ -156,6 +186,7 @@ function eventFromInput(
   calendar: CalendarMeta,
   account: Account,
   resolved?: { location: string; description: string },
+  timezone?: string,
 ): CalendarEvent {
   const location = resolved?.location ?? input.location ?? '';
   const description = resolved?.description ?? input.description ?? '';
@@ -181,6 +212,7 @@ function eventFromInput(
     alarms: resolveAlarms(input),
     transp: input.transp,
     status: input.status,
+    timezone: input.allDay ? undefined : timezone,
   };
 }
 
@@ -189,9 +221,9 @@ function expandOccurrences(
   input: CreateEventInput,
   calendar: CalendarMeta,
   account: Account,
+  timezone: string,
   resolved?: { location: string; description: string },
 ): CalendarEvent[] {
-  const timezone = resolveTimezone(account);
   const location = resolved?.location ?? input.location ?? '';
   const description = resolved?.description ?? input.description ?? '';
   const ics = buildIcsForInput(baseUid, input, location, description, timezone, 0, input.extraLines);
@@ -212,21 +244,21 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
       if (!calendar) return;
 
       const uid = input.uid ?? Crypto.randomUUID();
+      const timezone = inputTimezone(input) ?? resolveTimezone(account);
       const optimistic = input.rrule
-        ? expandOccurrences(uid, input, calendar, account)
-        : [eventFromInput(uid, input, calendar, account)];
+        ? expandOccurrences(uid, input, calendar, account, timezone)
+        : [eventFromInput(uid, input, calendar, account, undefined, timezone)];
 
       let marked: string[] = [];
       try {
         marked = await insertEvents(optimistic);
         const resolved = await resolveLocationAndDescription(account, input);
-        const timezone = resolveTimezone(account);
         const ics = buildIcsForInput(uid, input, resolved.location, resolved.description, timezone, 0, input.extraLines);
         await putEvent(account, calendar, uid, ics);
 
         const real = input.rrule
-          ? expandOccurrences(uid, input, calendar, account, resolved)
-          : [eventFromInput(uid, input, calendar, account, resolved)];
+          ? expandOccurrences(uid, input, calendar, account, timezone, resolved)
+          : [eventFromInput(uid, input, calendar, account, resolved, timezone)];
         await insertEvents(real, { trackPending: false });
       } catch (error) {
         await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === uid, { trackPending: false });
@@ -284,7 +316,9 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
       const snapshot = await snapshotByBase(account.id, base);
 
       const { dtstart, dtend } = inputDates(input);
-      const { deltaStart, deltaEnd } = seriesDeltas(event, dtstart, dtend);
+      // Wall-clock deltas are computed per branch, once the series zone is known:
+      // the zone the user edited in defines what 'move to 11:00' means for the master.
+      const deltasFor = (tz: string | null) => seriesDeltas(event, dtstart, dtend, tz);
       const shiftsWholeSeries = event.isRecurring && scope === 'all';
       const calendarChanged = !event.isRecurring && input.calendarId !== event.calendarId;
       const targetCal = calendarChanged ? calendars.find((c) => c.id === input.calendarId) : undefined;
@@ -305,11 +339,17 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
         alarms: resolveAlarms(input),
         transp: input.transp ?? event.transp,
         status: input.status ?? event.status,
+        timezone: input.allDay ? undefined : inputTimezone(input) ?? event.timezone,
       };
 
       let marked: string[] = [];
       try {
         if (shiftsWholeSeries) {
+          // Optimistic cache shift — overwritten by the server sync that follows; the
+          // authoritative wall-clock shift is recomputed per branch once the series
+          // master zone is read. The input zone is already enough for a close preview.
+          const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          const { deltaStart, deltaEnd } = deltasFor(input.allDay ? deviceTz : (inputTimezone(input) ?? null));
           marked = await shiftSeriesDates(account.id, base, deltaStart, deltaEnd, datesOnly ? {} : nonTemporalPatch);
         } else {
           marked = await patchByUid(account.id, event.uid, {
@@ -325,21 +365,28 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
         }
 
         const { location, description } = await resolveLocationAndDescription(account, input);
-        let timezone = resolveTimezone(account);
+        let timezone = inputTimezone(input) ?? resolveTimezone(account);
         const scheduled = withServerOrganizer(input, event);
 
         if (!event.isRecurring || scope === 'all') {
           if (datesOnly) {
             const masterIcs = await fetchEventIcs(account, event.href);
-            const tz = extractDtstartTzid(masterIcs) ?? timezone;
+            const tz = masterTzid(masterIcs) ?? timezone;
             const sequence = extractSequence(masterIcs) + 1;
             let newStart = input.dtstart;
             let newEnd = input.dtend;
             if (event.isRecurring) {
               const bounds = extractDtstartDtend(masterIcs);
               if (!bounds) throw new Error('Cannot read the series master to shift it');
-              newStart = new Date(bounds.dtstart.getTime() + deltaStart);
-              newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
+              const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              const shiftTz = input.allDay ? deviceTz : (inputTimezone(input) ?? tz);
+              const { deltaStart, deltaEnd } = deltasFor(shiftTz);
+              const shift = (d: Date, delta: number) =>
+                shiftTz && isValidTimeZone(shiftTz)
+                  ? shiftWallInstant(d, delta, shiftTz)
+                  : new Date(d.getTime() + delta);
+              newStart = shift(bounds.dtstart, deltaStart);
+              newEnd = shift(bounds.dtend, deltaEnd);
             }
             await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence));
           } else {
@@ -347,25 +394,35 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
             let masterInput = scheduled;
             let sequence = 0;
             let preserved: string[] = [];
+            let calendarLines: string[] = [];
             if (event.isRecurring) {
               const masterIcs = await fetchEventIcs(account, event.href);
-              timezone = extractDtstartTzid(masterIcs) ?? timezone;
+              timezone = inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone;
               sequence = extractSequence(masterIcs) + 1;
               preserved = filterPreserved(extractExtraVeventLines(masterIcs));
+              calendarLines = extractVtimezoneLines(masterIcs, timezone);
               const bounds = extractDtstartDtend(masterIcs);
               if (!bounds) throw new Error('Cannot read the series master to shift it');
               uid = seriesBaseUid(event.uid);
-              masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd);
+              // All-day series shift by whole calendar days: digit-space wall math in the
+              // device zone keeps midnight-to-midnight deltas at exact 24h multiples even
+              // across the device DST transitions that would skew raw instant arithmetic.
+              const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              const shiftTz = input.allDay ? deviceTz : (inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone);
+              const { deltaStart, deltaEnd } = deltasFor(shiftTz);
+              masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd, shiftTz);
             } else {
               try {
                 const masterIcs = await fetchEventIcs(account, event.href);
+                timezone = inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone;
                 sequence = extractSequence(masterIcs) + 1;
                 preserved = filterPreserved(extractExtraVeventLines(masterIcs));
+                calendarLines = extractVtimezoneLines(masterIcs, timezone);
               } catch (error) {
                 console.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
               }
             }
-            await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved));
+            await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved, calendarLines));
           }
           if (!event.isRecurring && input.calendarId !== event.calendarId) {
             const cal = calendars.find((c) => c.id === input.calendarId);
@@ -374,27 +431,31 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
           }
         } else if (scope === 'this') {
           const masterIcs = await fetchEventIcs(account, event.href);
+          const masterTz = masterTzid(masterIcs) ?? timezone;
+          const exTz = inputTimezone(input) ?? masterTz;
           const exIcs = buildExceptionIcs({
             uid: seriesBaseUid(event.uid), summary: input.summary, description, location,
             geo: input.geo,
             dtstart: input.dtstart, dtend: input.dtend, allDay: input.allDay,
             organizerEmail: scheduled.organizerEmail, organizerName: input.organizerName,
-            attendees: input.attendees, timezone, recurrenceId: occurrenceSlot(event),
+            attendees: input.attendees, timezone: exTz, recurrenceId: occurrenceSlot(event), recurrenceIdTzid: masterTz,
             alarms: resolveAlarms(input),
             sequence: extractSequence(masterIcs) + 1,
             status: input.status, transp: input.transp,
             extraLines: filterPreserved(extractExtraVeventLines(masterIcs)),
+            calendarLines: extractVtimezoneLines(masterIcs, exTz),
           });
           // The override lives in the series resource (CalDAV refuses a second one with its UID).
           await updateEvent(account, event.href, upsertOverride(masterIcs, exIcs));
         } else if (scope === 'thisAndFollowing') {
           const masterIcs = await fetchEventIcs(account, event.href);
+          timezone = inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone;
           const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
           await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
           const cal = calendars.find((c) => c.id === event.calendarId) ?? calendars.find((c) => c.id === input.calendarId);
           if (!cal) throw new Error('Calendar not found for new series');
           const newUid = Crypto.randomUUID();
-          await putEvent(account, cal, newUid, buildIcsForInput(newUid, scheduled, location, description, timezone, 0, filterPreserved(extractExtraVeventLines(masterIcs))));
+          await putEvent(account, cal, newUid, buildIcsForInput(newUid, scheduled, location, description, timezone, 0, filterPreserved(extractExtraVeventLines(masterIcs)), extractVtimezoneLines(masterIcs, timezone)));
         }
       } catch (error) {
         await restoreSeries(account.id, base, snapshot);
@@ -430,8 +491,8 @@ export function useDeleteEvent(account: Account) {
           await deleteEvent(account, event.href);
           return;
         }
-        const timezone = resolveTimezone(account);
         const masterIcs = await fetchEventIcs(account, event.href);
+        const timezone = masterTzid(masterIcs) ?? resolveTimezone(account);
         if (scope === 'this') {
           await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
         } else if (scope === 'thisAndFollowing') {

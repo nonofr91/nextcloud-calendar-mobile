@@ -50,6 +50,32 @@ describe('buildIcs', () => {
     expect(ics).toContain('RRULE:FREQ=WEEKLY\r\n');
   });
 
+  it('emits a VTIMEZONE block matching the event TZID before the VEVENT', () => {
+    const ics = buildIcs({ ...base, timezone: 'Europe/Paris' });
+    expect(ics.indexOf('BEGIN:VTIMEZONE')).toBeGreaterThan(-1);
+    expect(ics.indexOf('BEGIN:VTIMEZONE')).toBeLessThan(ics.indexOf('BEGIN:VEVENT'));
+    expect(ics).toContain('TZID:Europe/Paris\r\n');
+  });
+
+  it('keeps foreign VTIMEZONE blocks passed via calendarLines', () => {
+    const foreign = [
+      'BEGIN:VTIMEZONE', 'TZID:America/New_York', 'BEGIN:STANDARD',
+      'DTSTART:19701101T020000', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500',
+      'END:STANDARD', 'END:VTIMEZONE',
+    ];
+    const ics = buildIcs({ ...base, timezone: 'Europe/Paris', calendarLines: foreign });
+    expect(ics).toContain('TZID:America/New_York\r\n');
+    expect(ics).toContain('TZID:Europe/Paris\r\n');
+  });
+
+  it('round-trips the event timezone through the CalDAV parser', () => {
+    const ics = buildIcs({ ...base, timezone: 'America/New_York' });
+    const [ev] = parseIcsObjects([{ ics, href: '/e.ics' }], {
+      calendarId: 'cal', accountId: 'acc', color: '#fff',
+    });
+    expect(ev.timezone).toBe('America/New_York');
+  });
+
   it('encodes UID correctly', () => {
     expect(buildIcs(base)).toContain('UID:test-uid-123\r\n');
   });
@@ -120,7 +146,7 @@ describe('buildIcs', () => {
 
   it('omits LOCATION when empty', () => {
     const ics = buildIcs({ ...base, location: '' });
-    expect(ics).not.toContain('LOCATION');
+    expect(ics).not.toMatch(/^LOCATION:/m);
   });
 });
 
@@ -414,6 +440,69 @@ END:VEVENT`;
     expect(out).toContain('SUMMARY:Second');
     expect(out).not.toContain('SUMMARY:First');
   });
+
+  const vtz = (tzid: string) =>
+    `BEGIN:VTIMEZONE\r\nTZID:${tzid}\r\nBEGIN:STANDARD\r\nDTSTART:19701101T030000\r\nEND:STANDARD\r\nEND:VTIMEZONE`;
+
+  it('merges the override timezone definition when the series lacks it', () => {
+    const masterWithVtz = wrap(vtz('Europe/Paris'), master);
+    const foreignOverride = buildExceptionIcs({
+      ...base,
+      uid: 'weekly-1',
+      summary: 'Moved to NY',
+      timezone: 'America/New_York',
+      recurrenceId: new Date('2026-08-26T12:00:00Z'),
+      recurrenceIdTzid: 'Europe/Paris',
+      dtstart: new Date('2026-08-26T14:00:00Z'),
+      dtend: new Date('2026-08-26T15:00:00Z'),
+    });
+
+    const out = upsertOverride(masterWithVtz, foreignOverride);
+
+    expect(out).toContain('TZID:America/New_York');
+    expect(out.match(/BEGIN:VTIMEZONE/g)).toHaveLength(2);
+    // the merged definition is a real VTIMEZONE component, not a stray TZID reference
+    expect(out).toContain('BEGIN:VTIMEZONE\r\nTZID:America/New_York');
+  });
+
+  it('does not duplicate a timezone definition the series already carries', () => {
+    const masterWithVtz = wrap(vtz('Europe/Paris'), master);
+    const sameZoneOverride = buildExceptionIcs({
+      ...base,
+      uid: 'weekly-1',
+      summary: 'Same zone',
+      timezone: 'Europe/Paris',
+      recurrenceId: new Date('2026-08-26T12:00:00Z'),
+      dtstart: new Date('2026-08-26T14:00:00Z'),
+      dtend: new Date('2026-08-26T15:00:00Z'),
+    });
+
+    const out = upsertOverride(masterWithVtz, sameZoneOverride);
+
+    expect(out.match(/BEGIN:VTIMEZONE/g)).toHaveLength(1);
+  });
+
+  it('merges a timezone only once when the override carries duplicate definitions', () => {
+    const masterWithVtz = wrap(vtz('Europe/Paris'), master);
+    const vtzBlock = vtz('America/New_York').split('\r\n');
+    // a malformed-but-possible input: the override ICS repeats the same VTIMEZONE
+    const foreignOverride = buildExceptionIcs({
+      ...base,
+      uid: 'weekly-1',
+      summary: 'Moved to NY',
+      timezone: 'America/New_York',
+      recurrenceId: new Date('2026-08-26T12:00:00Z'),
+      recurrenceIdTzid: 'Europe/Paris',
+      dtstart: new Date('2026-08-26T14:00:00Z'),
+      dtend: new Date('2026-08-26T15:00:00Z'),
+      calendarLines: vtzBlock,
+    });
+
+    const out = upsertOverride(masterWithVtz, foreignOverride);
+
+    expect(out.match(/TZID:America\/New_York\r/g)?.length).toBe(1);
+    expect(out.match(/BEGIN:VTIMEZONE/g)).toHaveLength(2);
+  });
 });
 
 describe('buildExceptionIcs', () => {
@@ -467,6 +556,19 @@ describe('buildExceptionIcs', () => {
 
     expect(ics).not.toContain('STATUS:');
     expect(ics).not.toContain('TRANSP:');
+  });
+
+  it('keeps the master TZID on RECURRENCE-ID when the exception overrides the zone', () => {
+    const slot = new Date('2026-09-02T12:00:00Z'); // 14:00 Paris / 08:00 NYC
+    const ics = buildExceptionIcs({
+      ...base,
+      timezone: 'America/New_York',
+      recurrenceId: slot,
+      recurrenceIdTzid: 'Europe/Paris',
+    });
+    expect(ics).toContain('RECURRENCE-ID;TZID=Europe/Paris:20260902T140000');
+    expect(ics).toContain('DTSTART;TZID=America/New_York:20260601T100000');
+    expect(ics).toContain('TZID:America/New_York');
   });
 });
 

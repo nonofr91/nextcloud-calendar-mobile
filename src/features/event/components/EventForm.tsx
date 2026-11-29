@@ -14,6 +14,8 @@ import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { getNativePickerLocale } from '@/utils/i18n';
 import { AlertPicker } from './AlertPicker';
 import { RecurrencePicker } from './RecurrencePicker';
+import { TimezonePicker } from './TimezonePicker';
+import { wallSeedDate, isValidTimeZone, resolveAccountTimezone, wallDateToUtc, zonedUtcToWallDate } from '@/utils/timezone';
 import { Stack, Typography, TextField, DateField, Chip, Toggle, Select } from '@/ui/components';
 import type { SelectOption } from '@/ui/components';
 import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus } from '@/types';
@@ -35,17 +37,20 @@ export interface InitialValues {
   extraLines?: string[];
   transp?: EventTransp;
   status?: EventStatus;
+  timezone?: string;
 }
 
 interface Props {
   calendars: CalendarMeta[];
   defaultDate?: Date;
+  /** True when creation came from a day-level surface (month cell): the seed is the calendar date itself. */
+  dayLevelSeed?: boolean;
   organizerEmail: string;
   organizerName: string;
   onSubmit: (input: CreateEventInput) => void;
   initialValues?: InitialValues;
   disableCalendarChange?: boolean;
-  account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
+  account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword' | 'timezone'> | null;
 }
 
 export interface EventFormHandle {
@@ -56,6 +61,7 @@ type AndroidPickerStep = null | { target: 'start' | 'end'; step: 'date' | 'time'
 
 export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   calendars, defaultDate, organizerEmail, organizerName, onSubmit,
+  dayLevelSeed = false,
   initialValues, disableCalendarChange = false, account,
 }: Props, ref) {
   const theme = useTheme();
@@ -78,9 +84,34 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
     initialValues?.calendarId ?? defaultWritableCalendarId(writableCalendars, storedDefault);
   const [calendarId, setCalendarId] = useState(defaultCalendarId);
   const [allDay, setAllDay] = useState(initialValues?.allDay ?? false);
-  const [dtstart, setDtstart] = useState(initialValues?.dtstart ?? defaultDate ?? new Date());
-  const [dtend, setDtend] = useState(
-    initialValues?.dtend ?? (defaultDate ? dayjs(defaultDate).add(1, 'hour').toDate() : dayjs().add(1, 'hour').toDate())
+
+  // Timed events are edited as wall-clock times in the event's own zone:
+  // dtstart/dtend below hold the zone's wall time as a device-local Date, and
+  // are converted back to real instants on submit. The zone defaults to the
+  // event's TZID, else the effective account/device zone — never a raw
+  // `account.timezone`, which may be '' and would desync fields from zone.
+  const initialTimezone = (() => {
+    const fromEvent = initialValues?.timezone;
+    return fromEvent && isValidTimeZone(fromEvent) ? fromEvent : resolveAccountTimezone(account);
+  })();
+  const [timezone, setTimezone] = useState(initialTimezone);
+  const asWallDate = (d: Date) =>
+    initialValues?.allDay ? d : zonedUtcToWallDate(d, initialTimezone);
+  // New events: a timed grid slot is a device-zone instant — re-express it as wall
+  // time in the event zone, otherwise the event lands outside the slot the user tapped
+  // whenever the two zones differ. A day-level tap (midnight device wall, e.g. from the
+  // month grid) means the calendar date itself: converting it could shift the event to
+  // the adjacent day, so the digits are kept as tapped.
+  const initialStart = initialValues?.dtstart ?? defaultDate ?? new Date();
+  // Day-level taps carry an explicit flag — a midnight timed slot keeps full conversion.
+  const isDayLevelSeed = !initialValues?.dtstart && dayLevelSeed;
+  const seedWall = (d: Date) =>
+    wallSeedDate(d, initialTimezone, isDayLevelSeed || !!initialValues?.allDay);
+  const [dtstart, setDtstart] = useState(() => seedWall(initialStart));
+  const [dtend, setDtend] = useState(() =>
+    initialValues?.dtend
+      ? asWallDate(initialValues.dtend)
+      : dayjs(seedWall(initialStart)).add(1, 'hour').toDate()
   );
   const [description, setDescription] = useState(initialValues?.description ?? '');
   const [location, setLocation] = useState(initialValues?.location ?? '');
@@ -206,12 +237,25 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       : alarms.length > 0;
     if (willAlert) void requestAlertPermission();
 
+    // The repeat cutoff is picked as a calendar date: it means end of that day in the
+    // event zone, not in the device zone — otherwise the last occurrence can fall
+    // outside the cutoff when the two zones differ.
+    const zonedRrule = rrule?.until && !allDay
+      ? { ...rrule, until: wallDateToUtc(new Date(
+          rrule.until.getFullYear(), rrule.until.getMonth(), rrule.until.getDate(), 23, 59, 59,
+        ), timezone) }
+      : rrule;
+
     onSubmit({
-      summary: summary.trim(), calendarId, dtstart, dtend, allDay,
+      summary: summary.trim(), calendarId,
+      dtstart: allDay ? dtstart : wallDateToUtc(dtstart, timezone),
+      dtend: allDay ? dtend : wallDateToUtc(dtend, timezone),
+      allDay,
       description, location, attendees, withTalkRoom, talkRoomType,
-      organizerEmail, organizerName, rrule, alarms, transp, status,
+      organizerEmail, organizerName, rrule: zonedRrule, alarms, transp, status,
       uid: initialValues?.uid,
       extraLines: initialValues?.extraLines,
+      timezone: allDay ? undefined : timezone,
     });
   }
 
@@ -353,6 +397,10 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           {startBlock}
           {endBlock}
         </Stack>
+
+        {!allDay && (
+          <TimezonePicker value={timezone} onChange={setTimezone} />
+        )}
 
         {Platform.OS === 'android' && androidStep !== null && (
           <DateTimePicker
