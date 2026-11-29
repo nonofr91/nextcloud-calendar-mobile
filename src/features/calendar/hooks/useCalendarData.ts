@@ -49,6 +49,8 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const syncFailed = useSyncStatusStore((s) => s.syncFailed);
   const setSynced = useSyncStatusStore((s) => s.setSynced);
   const setSyncFailed = useSyncStatusStore((s) => s.setSyncFailed);
+  const refreshNonce = useSyncStatusStore((s) => s.refreshNonce);
+  const forceNextSyncRef = useRef(false);
 
   const windowKey = `${activeAccount?.id ?? ''}|${start.getTime()}|${end.getTime()}`;
   const windowKeyRef = useRef(windowKey);
@@ -75,8 +77,17 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const retrySync = useCallback(() => {
     attemptsRef.current = 0;
     clearRetryTimer();
+    forceNextSyncRef.current = true;
     setRetryNonce((n) => n + 1);
   }, [clearRetryTimer]);
+
+  const prevAccountRef = useRef(activeAccount?.id);
+  useEffect(() => {
+    if (prevAccountRef.current !== activeAccount?.id) {
+      prevAccountRef.current = activeAccount?.id;
+      useSyncStatusStore.setState({ lastSyncAt: null, syncFailed: false });
+    }
+  }, [activeAccount?.id]);
 
   const prevOnlineRef = useRef(online);
   useEffect(() => {
@@ -97,13 +108,15 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
     setSyncing(true);
     (async () => {
       try {
-        const res = await syncVisibleRange(activeAccount, calendars, start, end);
+        const force = forceNextSyncRef.current;
+        forceNextSyncRef.current = false;
+        const res = await syncVisibleRange(activeAccount, calendars, start, end, true, force);
         if (active) {
-          attemptsRef.current = 0;
           if (res.failedCount > 0) {
             setSyncFailed(true);
             scheduleRetry();
           } else {
+            attemptsRef.current = 0;
             setSynced(Date.now());
           }
         }
@@ -122,7 +135,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       setSyncing(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAccount?.id, calendars, start.getTime(), end.getTime(), retryNonce]);
+  }, [activeAccount?.id, activeAccount?.appPassword, calendars, start.getTime(), end.getTime(), retryNonce, refreshNonce]);
 
   const prepare = useMemo(() => {
     const nonEditableCalendarIds = new Set(

@@ -1,5 +1,5 @@
 import { renderHook, act } from '@testing-library/react-native';
-import { useCalendarData } from '../../src/features/calendar/hooks/useCalendarData';
+import { useCalendarData } from '@/features/calendar/hooks/useCalendarData';
 import { syncVisibleRange } from '@/database/sync';
 import { useIsOnline } from '@/services/shared/network';
 import { useAccountStore } from '@/stores/accountStore';
@@ -43,7 +43,7 @@ describe('useCalendarData sync visibility', () => {
     mockOnline.mockReturnValue(true);
     useAccountStore.setState({ activeAccountId: 'acc-1' });
     useCalendarStore.setState({ hiddenCalendarIds: [] });
-    useSyncStatusStore.setState({ lastSyncAt: null, syncFailed: false });
+    useSyncStatusStore.setState({ lastSyncAt: null, syncFailed: false, refreshNonce: 0 });
   });
   afterEach(() => { jest.useRealTimers(); });
 
@@ -51,7 +51,7 @@ describe('useCalendarData sync visibility', () => {
     const { result } = renderHook(() => useCalendarData(new Date('2026-09-15')));
     await flush();
 
-    expect(mockSync).toHaveBeenCalledWith(mockAccount, mockCalendars, expect.any(Date), expect.any(Date));
+    expect(mockSync).toHaveBeenCalledWith(mockAccount, mockCalendars, expect.any(Date), expect.any(Date), true, false);
     expect(result.current.syncFailed).toBe(false);
     expect(useSyncStatusStore.getState().lastSyncAt).not.toBeNull();
   });
@@ -132,5 +132,31 @@ describe('useCalendarData sync visibility', () => {
     act(() => { result.current.retrySync(); });
     await flush();
     expect(mockSync.mock.calls.length).toBeGreaterThan(callsBefore);
+  });
+
+  it('stops retrying when partial failures persist across the whole backoff schedule', async () => {
+    mockSync.mockReset();
+    mockSync.mockResolvedValue({ failedCount: 1 });
+
+    renderHook(() => useCalendarData(new Date('2026-09-15')));
+    await flush();
+    for (const delay of [15000, 30000, 60000]) {
+      await act(async () => { jest.advanceTimersByTime(delay); });
+      await flush();
+    }
+    const callsAfterSchedule = mockSync.mock.calls.length;
+    await act(async () => { jest.advanceTimersByTime(300000); });
+    await flush();
+    expect(mockSync.mock.calls.length).toBe(callsAfterSchedule);
+    expect(callsAfterSchedule).toBe(4);
+  });
+
+  it('manual retry forces a fetch bypassing the delta throttle', async () => {
+    const { result } = renderHook(() => useCalendarData(new Date('2026-09-15')));
+    await flush();
+    act(() => { result.current.retrySync(); });
+    await flush();
+    const forced = mockSync.mock.calls.some((args) => args[5] === true);
+    expect(forced).toBe(true);
   });
 });

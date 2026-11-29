@@ -1,4 +1,4 @@
-import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
@@ -48,19 +48,22 @@ function syncStatusLabel(
 function SyncStatusLine() {
   const lastSyncAt = useSyncStatusStore((s) => s.lastSyncAt);
   const syncFailed = useSyncStatusStore((s) => s.syncFailed);
-  const { colors } = useTheme();
+  const requestRefresh = useSyncStatusStore((s) => s.requestRefresh);
+  const { spacing } = useTheme();
   const { t } = useTranslation();
   const label = syncStatusLabel(lastSyncAt, t);
   if (!label && !syncFailed) return null;
   return (
-    <Typography
-      variant="caption"
-      color={syncFailed ? 'danger' : 'secondary'}
-      style={{ paddingHorizontal: 12, paddingTop: 12 }}
+    <Pressable
+      onPress={requestRefresh}
+      accessibilityRole="button"
+      style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md }}
       testID="drawer-sync-status"
     >
-      {syncFailed ? t('calendar.syncError') : label}
-    </Typography>
+      <Typography variant="caption" color={syncFailed ? 'danger' : 'secondary'}>
+        {syncFailed ? t('calendar.syncError') : label}
+      </Typography>
+    </Pressable>
   );
 }
 

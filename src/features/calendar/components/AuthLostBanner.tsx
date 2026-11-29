@@ -8,7 +8,7 @@ import type { Account } from '@/types';
 
 export function AuthLostBanner({ account }: { account: Account | null }) {
   const status = useAccountAuthStatus(account ?? undefined);
-  const { colors } = useTheme();
+  const { colors, spacing } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
   if (!account || status !== 'lost') return null;
@@ -20,7 +20,7 @@ export function AuthLostBanner({ account }: { account: Account | null }) {
       accessibilityLabel={label}
       testID="auth-lost-banner"
     >
-      <Stack direction="horizontal" vAlign="center" hAlign="center" padding={[12, 4]} backgroundColor={colors.danger}>
+      <Stack direction="horizontal" vAlign="center" hAlign="center" padding={[spacing.md, spacing.xs]} backgroundColor={colors.danger}>
         <Typography variant="caption" color="light" weight="600" nowrap style={{ fontSize: 12 }}>
           {label}
         </Typography>

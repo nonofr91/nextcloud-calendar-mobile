@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { validateCredentials } from '@/services/nextcloud/caldav';
+import { useIsOnline } from '@/services/shared/network';
 import { HttpError } from '@/services/shared/errors';
 import type { Account } from '@/types';
 
@@ -11,6 +12,7 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
   const baseUrl = account?.baseUrl;
   const username = account?.username;
   const appPassword = account?.appPassword;
+  const online = useIsOnline();
 
   useEffect(() => {
     if (!baseUrl || !username || !appPassword) return;
@@ -25,7 +27,7 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
       });
 
     return () => { cancelled = true; };
-  }, [baseUrl, username, appPassword]);
+  }, [baseUrl, username, appPassword, online]);
 
   return status;
 }
