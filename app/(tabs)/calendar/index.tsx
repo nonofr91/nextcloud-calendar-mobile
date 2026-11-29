@@ -300,7 +300,18 @@ export default function CalendarScreen() {
         visible={goToDateVisible}
         currentDate={date}
         onClose={() => setGoToDateVisible(false)}
-        onSelect={(d) => nav.setDate(d)}
+        onSelect={(d) => {
+          let target = d;
+          if (viewMode === 'workweek') {
+            const dow = d.getDay();
+            if (dow === 6) target = new Date(d.getFullYear(), d.getMonth(), 3, 12, 0, 0);
+            else if (dow === 0) target = new Date(d.getFullYear(), d.getMonth(), 2, 12, 0, 0);
+          }
+          nav.setDate(target);
+          if (viewMode === 'schedule') {
+            nav.agendaRef.current?.scrollToDate(dayjs(target).format('YYYY-MM-DD'));
+          }
+        }}
       />
       <CalendarFab
         onPress={() => navGuard(() => {

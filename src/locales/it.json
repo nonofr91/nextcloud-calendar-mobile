@@ -93,7 +93,14 @@
     "lastSyncedMinutes": "Sincronizzato {{count}} min fa",
     "lastSyncedAt": "Sincronizzato alle {{time}}",
     "authLostBanner": "Sessione scaduta — tocca per riconnetterti",
-    "goToDate": "Vai alla data"
+    "goToDate": "Vai alla data",
+    "gestureHintsTitle": "Gesti del calendario",
+    "gestureHintMove": "Trascina un evento per spostarlo",
+    "gestureHintResize": "Tira la parte superiore o inferiore di un evento per regolarne la durata",
+    "gestureHintCreate": "Pressione lunga su un’area vuota per creare un evento",
+    "gestureHintsOk": "Capito",
+    "previousYear": "Anno precedente",
+    "nextYear": "Anno successivo"
   },
   "task": {
     "pending": "Attività",

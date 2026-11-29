@@ -93,7 +93,14 @@
     "lastSyncedMinutes": "Synced {{count}} min ago",
     "lastSyncedAt": "Synced at {{time}}",
     "authLostBanner": "Session expired — tap to reconnect",
-    "goToDate": "Go to date"
+    "goToDate": "Go to date",
+    "gestureHintsTitle": "Calendar gestures",
+    "gestureHintMove": "Drag an event to move it",
+    "gestureHintResize": "Pull the top or bottom of an event to adjust its duration",
+    "gestureHintCreate": "Long-press an empty area to create an event",
+    "gestureHintsOk": "Got it",
+    "previousYear": "Previous year",
+    "nextYear": "Next year"
   },
   "task": {
     "pending": "Task",

@@ -13,7 +13,7 @@ interface Props {
 }
 
 export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props) {
-  const { colors, radius } = useTheme();
+  const { colors, radius, spacing } = useTheme();
   const { t, i18n } = useTranslation();
   const [year, setYear] = useState(currentDate.getFullYear());
 
@@ -33,7 +33,7 @@ export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('calendar.goToDate')}>
-      <Stack gap={16} style={styles.body}>
+      <Stack gap={spacing.lg} style={[styles.body, { paddingHorizontal: spacing.xl }]}>
         <Stack direction="horizontal" vAlign="center" style={styles.yearRow}>
           <IconButton
             testID="goto-year-prev"
@@ -41,7 +41,7 @@ export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props
             round
             size={40}
             onPress={() => setYear((y) => y - 1)}
-            accessibilityLabel="previous year"
+            accessibilityLabel={t('calendar.previousYear')}
           >
             <ChevronLeft size={24} color={colors.text} />
           </IconButton>
@@ -54,7 +54,7 @@ export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props
             round
             size={40}
             onPress={() => setYear((y) => y + 1)}
-            accessibilityLabel="next year"
+            accessibilityLabel={t('calendar.nextYear')}
           >
             <ChevronRight size={24} color={colors.text} />
           </IconButton>
@@ -74,6 +74,7 @@ export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props
                 }}
                 style={[
                   styles.monthCell,
+                  { paddingVertical: spacing.lg },
                   { borderRadius: radius.md },
                   isSelected && { backgroundColor: colors.primary },
                   !isSelected && isCurrent && { backgroundColor: colors.chipActive },
@@ -83,7 +84,7 @@ export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props
                   variant="body2"
                   weight={isSelected || isCurrent ? '700' : '400'}
                   align="center"
-                  style={isSelected ? { color: '#ffffff' } : { color: colors.text }}
+                  style={isSelected ? { color: colors.primaryText } : { color: colors.text }}
                 >
                   {label}
                 </Typography>
@@ -97,13 +98,12 @@ export function GoToDateSheet({ visible, currentDate, onClose, onSelect }: Props
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 20 },
+  body: {},
   yearRow: { justifyContent: 'space-between' },
   yearLabel: { flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   monthCell: {
     width: '33.33%',
-    paddingVertical: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

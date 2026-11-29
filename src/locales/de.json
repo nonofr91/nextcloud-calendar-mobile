@@ -93,7 +93,14 @@
     "lastSyncedMinutes": "Vor {{count}} Min. synchronisiert",
     "lastSyncedAt": "Synchronisiert um {{time}}",
     "authLostBanner": "Sitzung abgelaufen — zum erneuten Verbinden tippen",
-    "goToDate": "Zu Datum springen"
+    "goToDate": "Zu Datum springen",
+    "gestureHintsTitle": "Kalender-Gesten",
+    "gestureHintMove": "Ziehen Sie ein Ereignis, um es zu verschieben",
+    "gestureHintResize": "Ziehen Sie oben oder unten an einem Ereignis, um seine Dauer anzupassen",
+    "gestureHintCreate": "Leeren Bereich lange drücken, um ein Ereignis zu erstellen",
+    "gestureHintsOk": "Verstanden",
+    "previousYear": "Vorheriges Jahr",
+    "nextYear": "Nächstes Jahr"
   },
   "task": {
     "pending": "Aufgabe",
