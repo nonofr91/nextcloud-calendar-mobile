@@ -65,7 +65,7 @@ function Toast({ type = 'info', message, actionLabel, onAction }: ToastProps) {
             pressed && { opacity: 0.7 },
           ]}
         >
-          <Typography variant="body2" weight="700" color={colors.primary}>
+          <Typography variant="body2" weight="700" color={colors.inversePrimary}>
             {actionLabel}
           </Typography>
         </Pressable>

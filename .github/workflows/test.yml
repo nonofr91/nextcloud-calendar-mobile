@@ -50,3 +50,9 @@ jobs:
 
       - name: Run tests
         run: yarn jest --ci
+
+      - name: Truncation tests in a west-of-UTC timezone
+        # La comparaison instant-vs-date de truncateRruleUntil ne diverge que
+        # lorsque la date locale diffère de la date UTC — impossible à reproduire
+        # en changeant TZ à runtime dans jest (cache du worker).
+        run: TZ=America/Los_Angeles yarn jest __tests__/utils/ics.test.ts --ci

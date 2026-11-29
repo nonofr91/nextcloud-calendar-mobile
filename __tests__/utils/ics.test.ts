@@ -492,6 +492,82 @@ describe('truncateRruleUntil', () => {
     expect(out).toContain('RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\n');
     expect(out.match(/UNTIL=/g)).toHaveLength(1);
   });
+
+  it('never extends a series already bounded earlier (split then delete race)', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:weekly-1',
+      'DTSTART;TZID=Europe/Paris:20260302T140000',
+      'DTEND;TZID=Europe/Paris:20260302T150000',
+      'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260309T135959Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    // borne existante 9 mars < troncation demandée 23 mars → inchangé
+    const out = truncateRruleUntil(ics, new Date('2026-03-22T22:59:59Z'));
+    expect(out).toContain('RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260309T135959Z');
+  });
+
+  it('truncates an all-day series whose final occurrence falls on its date-only UNTIL', () => {
+    // NB : jest cache la timezone du runner — le changement de process.env.TZ
+    // en cours de test est inerte, impossible de simuler fidèlement un device
+    // à l'ouest d'UTC. Le test vérifie la logique en termes locaux, valide
+    // dans tout fuseau : fin de journée locale => date locale de troncation.
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:allday-1',
+      'DTSTART;VALUE=DATE:20260801',
+      'RRULE:FREQ=DAILY;UNTIL=20260815',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    // « cette occurrence et les suivantes » sur le 15 août → fin au 14 août local.
+    const cutoff = new Date(2026, 7, 14, 23, 59, 59, 999);
+    const out = truncateRruleUntil(ics, cutoff);
+    // borne date-only exacte — un format horodaté (…T235959Z) ne doit pas passer
+    expect(out).toMatch(/UNTIL=20260814\r/);
+    expect(out).not.toContain('UNTIL=20260815');
+  });
+
+  it('keeps an earlier date-only bound on all-day series', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:allday-1',
+      'DTSTART;VALUE=DATE:20260801',
+      'RRULE:FREQ=DAILY;UNTIL=20260810',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const cutoff = new Date(2026, 7, 14, 23, 59, 59, 999);
+    const out = truncateRruleUntil(ics, cutoff);
+    expect(out).toMatch(/UNTIL=20260810\r/);
+  });
+
+  it('applies the requested cutoff when it is earlier than the existing one', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:weekly-1',
+      'DTSTART;TZID=Europe/Paris:20260302T140000',
+      'DTEND;TZID=Europe/Paris:20260302T150000',
+      'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260430T215959Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const out = truncateRruleUntil(ics, new Date('2026-03-08T22:59:59Z'));
+    expect(out).toContain('RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260308T225959Z');
+  });
 });
 
 describe('ATTENDEE parameter preservation', () => {

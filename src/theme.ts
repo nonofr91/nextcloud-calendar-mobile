@@ -41,6 +41,7 @@ export interface ThemeColors {
   success: string;
   inverseSurface: string;
   inverseText: string;
+  inversePrimary: string;
 }
 
 export interface ThemeSpacing {
@@ -120,6 +121,7 @@ const lightColors: ThemeColors = {
   success: '#4caf50',
   inverseSurface: '#323232',
   inverseText: '#ffffff',
+  inversePrimary: '#29aef7',
 };
 
 const darkColors: ThemeColors = {
@@ -148,6 +150,7 @@ const darkColors: ThemeColors = {
   success: '#66bb6a',
   inverseSurface: '#e3e3e3',
   inverseText: '#1a1a1a',
+  inversePrimary: '#006aa3',
 };
 
 export const lightTheme: Theme = { dark: false, colors: lightColors, fonts, spacing, radius, typography };
