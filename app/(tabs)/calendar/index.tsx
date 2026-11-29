@@ -24,6 +24,7 @@ import { useZoom } from '@/features/calendar/hooks/useZoom';
 import { useMonthReturn } from '@/features/calendar/hooks/useMonthReturn';
 import { CalendarTopBar } from '@/features/calendar/components/CalendarTopBar';
 import { GoToDateSheet } from '@/features/calendar/components/GoToDateSheet';
+import { GestureHintsSheet } from '@/features/calendar/components/GestureHintsSheet';
 import { TimeGridView } from '@/features/calendar/components/TimeGridView';
 import { ViewLayer } from '@/features/calendar/components/ViewLayer';
 import { CalendarFab } from '@/features/calendar/components/CalendarFab';
@@ -56,6 +57,10 @@ export default function CalendarScreen() {
   const toggleCalendarNotifications = useCalendarStore((s) => s.toggleCalendarNotifications);
   const nav = useCalendarNavigation();
   const [goToDateVisible, setGoToDateVisible] = useState(false);
+  const gestureHintsSeen = useSettingsStore((s) => s.gestureHintsSeen);
+  const setGestureHintsSeen = useSettingsStore((s) => s.setGestureHintsSeen);
+  const timeGridActive = nav.viewMode === 'week' || nav.viewMode === 'workweek' || nav.viewMode === '3days' || nav.viewMode === 'day';
+  const hintsVisible = timeGridActive && !gestureHintsSeen;
   const { viewMode, date, fetchDate, agendaVisibleDate } = nav;
   const { openDay } = useMonthReturn(viewMode, nav.switchMode);
   const setViewMode = useCalendarStore((s) => s.setViewMode);
@@ -296,6 +301,11 @@ export default function CalendarScreen() {
       {showFullOverlay && <CalendarLoadingOverlay label={t('calendar.loadingCalendar')} />}
       {showSmallLoader && <Spinner size="small" color="secondary" style={styles.smallLoader} />}
 
+      <GestureHintsSheet
+        visible={hintsVisible}
+        onClose={() => setGestureHintsSeen(true)}
+        onAcknowledge={() => setGestureHintsSeen(true)}
+      />
       <GoToDateSheet
         visible={goToDateVisible}
         currentDate={date}

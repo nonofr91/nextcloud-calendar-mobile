@@ -95,7 +95,7 @@
     "authLostBanner": "Sessão expirada — toque para reconectar",
     "goToDate": "Ir para a data",
     "gestureHintsTitle": "Gestos do calendário",
-    "gestureHintMove": "Arraste um evento para o mover",
+    "gestureHintMove": "Segure um evento e arraste-o para o mover",
     "gestureHintResize": "Puxe o topo ou a base de um evento para ajustar a sua duração",
     "gestureHintCreate": "Pressão longa numa área vazia para criar um evento",
     "gestureHintsOk": "Entendido",

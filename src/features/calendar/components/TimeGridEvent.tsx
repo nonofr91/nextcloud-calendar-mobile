@@ -8,6 +8,7 @@ import type { GridEvent } from '../utils/toGridEvents';
 import { contrastFor } from '../utils/eventInk';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { LONG_PRESS_MS } from '../constants';
+import { MIN_RESIZE_DURATION_MIN } from '../utils/hitTest';
 
 interface Props {
   event: GridEvent;
@@ -30,6 +31,13 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
   const ink = contrastFor(color);
   const { formatTime } = useTimeFormat();
   const durationMin = dayjs(event.end).diff(event.start, 'minute');
+  const full = event._event;
+  const resizable =
+    durationMin >= MIN_RESIZE_DURATION_MIN &&
+    !full.isTask &&
+    !full.readOnly &&
+    event.start.getTime() === full.dtstart.getTime() &&
+    event.end.getTime() === full.dtend.getTime();
   const isTask = !!event._event.isTask;
   const taskDone = !!event._event.taskCompleted;
 
@@ -95,6 +103,20 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
             )}
           </View>
         </View>
+        {resizable && (
+          <>
+            <View
+              testID={`event-grip-top-${event._event.uid}`}
+              style={[styles.grip, styles.gripTop, { backgroundColor: ink.text }]}
+              pointerEvents="none"
+            />
+            <View
+              testID={`event-grip-bottom-${event._event.uid}`}
+              style={[styles.grip, styles.gripBottom, { backgroundColor: ink.text }]}
+              pointerEvents="none"
+            />
+          </>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -109,6 +131,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 3 },
+  grip: {
+    position: 'absolute',
+    left: '25%',
+    width: '50%',
+    height: 3,
+    borderRadius: 2,
+    opacity: 0.45,
+  },
+  gripTop: { top: 1 },
+  gripBottom: { bottom: 1 },
   cardText: { flex: 1 },
   doneText: { textDecorationLine: 'line-through' },
 });
