@@ -88,6 +88,7 @@ jest.mock('react-native-reanimated', () => {
     useEvent: () => null,
     withTiming: (v) => v,
     withSpring: (v) => v,
+    runOnJS: (fn) => (...args) => fn(...args),
     LinearTransition: {},
   };
 });

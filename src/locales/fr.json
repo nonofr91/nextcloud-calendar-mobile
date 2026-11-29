@@ -2,6 +2,8 @@
   "common": {
     "language": "Langue",
     "cancel": "Annuler",
+    "undo": "Annuler",
+    "retry": "Réessayer",
     "remove": "Supprimer",
     "close": "Fermer",
     "errorPermission": "Autorisation refusée. Cet agenda est en lecture seule ou partagé sans accès en écriture.",
@@ -198,9 +200,6 @@
     "scopeThisOnly": "Cet événement uniquement",
     "scopeThisAndFollowingBtn": "Cet événement et les suivants",
     "scopeAllEvents": "Tous les événements",
-    "deleteAllMsg": "Supprimer toutes les occurrences de cet événement récurrent ?",
-    "deleteThisAndFollowingMsg": "Supprimer cette occurrence et toutes les suivantes ?",
-    "deleteConfirmMsg": "Êtes-vous sûr de vouloir supprimer cet événement ?",
     "errorCreateFailed": "Échec de la création de l'événement",
     "errorUpdateFailed": "Échec de la mise à jour de l'événement",
     "errorDeleteFailed": "Échec de la suppression de l'événement",
@@ -212,7 +211,10 @@
     "status": "Statut",
     "statusConfirmed": "Confirmé",
     "statusTentative": "Provisoire",
-    "statusCancelled": "Annulé"
+    "statusCancelled": "Annulé",
+    "deleted": "Événement supprimé",
+    "created": "Événement créé",
+    "moved": "Événement déplacé"
   },
   "import": {
     "title": "Importer un événement",

@@ -2,6 +2,8 @@
   "common": {
     "language": "Idioma",
     "cancel": "Cancelar",
+    "undo": "Desfazer",
+    "retry": "Tentar novamente",
     "remove": "Remover",
     "close": "Fechar",
     "errorPermission": "Permissão negada. Este calendário é só de leitura ou foi partilhado sem acesso de escrita.",
@@ -198,9 +200,6 @@
     "scopeThisOnly": "Apenas este evento",
     "scopeThisAndFollowingBtn": "Este e os eventos seguintes",
     "scopeAllEvents": "Todos os eventos",
-    "deleteAllMsg": "Eliminar todas as ocorrências deste evento recorrente?",
-    "deleteThisAndFollowingMsg": "Eliminar esta e todas as ocorrências seguintes?",
-    "deleteConfirmMsg": "Tem a certeza de que pretende eliminar este evento?",
     "errorCreateFailed": "Falha ao criar o evento",
     "errorUpdateFailed": "Falha ao atualizar o evento",
     "errorDeleteFailed": "Falha ao eliminar o evento",
@@ -212,7 +211,10 @@
     "status": "Estado",
     "statusConfirmed": "Confirmado",
     "statusTentative": "Provisório",
-    "statusCancelled": "Cancelado"
+    "statusCancelled": "Cancelado",
+    "deleted": "Evento eliminado",
+    "created": "Evento criado",
+    "moved": "Evento movido"
   },
   "import": {
     "title": "Importar evento",

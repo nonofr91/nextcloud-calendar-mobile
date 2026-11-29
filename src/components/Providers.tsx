@@ -5,6 +5,7 @@ import { ThemeProvider } from 'expo-router';
 import { DatabaseProvider } from '@/database/DatabaseProvider';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { lightTheme, darkTheme } from '@/theme';
+import { ToastProvider } from '@/ui/toast/ToastProvider';
 
 export function Providers({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
@@ -16,7 +17,9 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <DatabaseProvider>
-        <ThemeProvider value={theme}>{children}</ThemeProvider>
+        <ThemeProvider value={theme}>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </DatabaseProvider>
     </GestureHandlerRootView>
   );

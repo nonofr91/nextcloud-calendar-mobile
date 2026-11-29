@@ -2,6 +2,8 @@
   "common": {
     "language": "Язык",
     "cancel": "Отмена",
+    "undo": "Отменить",
+    "retry": "Повторить",
     "remove": "Удалить",
     "close": "Закрыть",
     "errorPermission": "Доступ запрещён. Этот календарь доступен только для чтения или предоставлен без права записи.",
@@ -198,9 +200,6 @@
     "scopeThisOnly": "Только это событие",
     "scopeThisAndFollowingBtn": "Это и последующие события",
     "scopeAllEvents": "Все события",
-    "deleteAllMsg": "Удалить все повторения этого события?",
-    "deleteThisAndFollowingMsg": "Удалить это и все последующие повторения?",
-    "deleteConfirmMsg": "Вы уверены, что хотите удалить это событие?",
     "errorCreateFailed": "Не удалось создать событие",
     "errorUpdateFailed": "Не удалось обновить событие",
     "errorDeleteFailed": "Не удалось удалить событие",
@@ -212,7 +211,10 @@
     "status": "Статус",
     "statusConfirmed": "Подтверждено",
     "statusTentative": "Предварительно",
-    "statusCancelled": "Отменено"
+    "statusCancelled": "Отменено",
+    "deleted": "Событие удалено",
+    "created": "Событие создано",
+    "moved": "Событие перемещено"
   },
   "import": {
     "title": "Import Event",

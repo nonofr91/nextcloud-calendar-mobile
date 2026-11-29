@@ -2,6 +2,8 @@
   "common": {
     "language": "Sprache",
     "cancel": "Abbrechen",
+    "undo": "Rückgängig",
+    "retry": "Erneut versuchen",
     "remove": "Entfernen",
     "close": "Schließen",
     "errorPermission": "Zugriff verweigert. Dieser Kalender ist schreibgeschützt oder ohne Schreibzugriff freigegeben.",
@@ -198,9 +200,6 @@
     "scopeThisOnly": "Nur dieses Ereignis",
     "scopeThisAndFollowingBtn": "Dieses und folgende Ereignisse",
     "scopeAllEvents": "Alle Ereignisse",
-    "deleteAllMsg": "Alle Vorkommen dieses wiederkehrenden Ereignisses löschen?",
-    "deleteThisAndFollowingMsg": "Dieses und alle folgenden Vorkommen löschen?",
-    "deleteConfirmMsg": "Möchten Sie dieses Ereignis wirklich löschen?",
     "errorCreateFailed": "Ereignis konnte nicht erstellt werden",
     "errorUpdateFailed": "Ereignis konnte nicht aktualisiert werden",
     "errorDeleteFailed": "Ereignis konnte nicht gelöscht werden",
@@ -212,7 +211,10 @@
     "status": "Status",
     "statusConfirmed": "Bestätigt",
     "statusTentative": "Vorläufig",
-    "statusCancelled": "Abgesagt"
+    "statusCancelled": "Abgesagt",
+    "deleted": "Termin gelöscht",
+    "created": "Termin erstellt",
+    "moved": "Termin verschoben"
   },
   "import": {
     "title": "Import Event",

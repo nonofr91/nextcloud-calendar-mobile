@@ -135,25 +135,14 @@ export default function EventDetailScreen() {
   function handleDelete() {
     if (!event) return;
 
+    // Pas de confirmation bloquante : la suppression est immédiate et le
+    // toast d'undo (fenêtre de 5 s, commit serveur différé) fait office de
+    // filet — pattern « forgiveness over permission ».
     const doDelete = (scope: RecurrenceEditScope) => {
-      Alert.alert(
-        t('event.deleteEvent'),
-        scope === 'all' && event.isRecurring
-          ? t('event.deleteAllMsg')
-          : scope === 'thisAndFollowing'
-          ? t('event.deleteThisAndFollowingMsg')
-          : t('event.deleteConfirmMsg'),
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('event.delete'), style: 'destructive',
-            onPress: async () => {
-              await deleteMutation.mutateAsync({ event, scope });
-              goBackOrHome(router);
-            },
-          },
-        ]
-      );
+      void (async () => {
+        await deleteMutation.mutateAsync({ event, scope });
+        goBackOrHome(router);
+      })();
     };
 
     if (event.isRecurring) {

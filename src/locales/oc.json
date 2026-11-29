@@ -2,6 +2,8 @@
   "common": {
     "language": "Lenga",
     "cancel": "Anullar",
+    "undo": "Anullar",
+    "retry": "Tornar ensajar",
     "remove": "Suprimir",
     "close": "Tampar",
     "errorPermission": "Permission refusada. Aqueste calendari es en lectura sola o partejat sens drech d'escritura.",
@@ -193,9 +195,6 @@
     "scopeThisOnly": "Aqueste eveniment solament",
     "scopeThisAndFollowingBtn": "Aqueste eveniment e los seguents",
     "scopeAllEvents": "Totes los eveniments",
-    "deleteAllMsg": "Suprimir totas las ocurréncias d'aqueste eveniment recurrent ?",
-    "deleteThisAndFollowingMsg": "Suprimir aquesta ocurréncia e totas las seguentas ?",
-    "deleteConfirmMsg": "Volètz vertadièrament suprimir aqueste eveniment ?",
     "errorCreateFailed": "La creacion de l'eveniment a pas capitat",
     "errorUpdateFailed": "La mesa a jorn de l'eveniment a pas capitat",
     "errorDeleteFailed": "La supression de l'eveniment a pas capitat",
@@ -207,7 +206,10 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "deleted": "Eveniment suprimit",
+    "created": "Eveniment creat",
+    "moved": "Eveniment desplaçat"
   },
   "import": {
     "title": "Importar un eveniment",
