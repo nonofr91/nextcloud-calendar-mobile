@@ -196,7 +196,7 @@ describe('syncVisibleRange — routing', () => {
 
     expect(second).toBe(first);
     release({ changed: [], deleted: [], newToken: 't2', reset: false });
-    await expect(first).resolves.toBeUndefined();
+    await expect(first).resolves.toEqual({ failedCount: 0 });
     expect(mockSyncCollection).toHaveBeenCalledTimes(1);
   });
 
@@ -218,10 +218,10 @@ describe('syncVisibleRange — routing', () => {
     const obsolete = syncVisibleRange(account, [subscribed], start2, end2);
     const latest = syncVisibleRange(account, [subscribed], start3, end3);
 
-    await expect(obsolete).resolves.toBeUndefined();
+    await expect(obsolete).resolves.toEqual({ failedCount: 0 });
     release({ events: [], syncedCalendarIds: [subscribed.id], failures: [] });
-    await expect(first).resolves.toBeUndefined();
-    await expect(latest).resolves.toBeUndefined();
+    await expect(first).resolves.toEqual({ failedCount: 0 });
+    await expect(latest).resolves.toEqual({ failedCount: 0 });
 
     expect(mockFetchForCalendars).toHaveBeenCalledTimes(2);
   });
@@ -339,7 +339,7 @@ describe('syncVisibleRange — failure semantics', () => {
       .mockResolvedValueOnce({ changed: [], deleted: [], newToken: 't2', reset: false })
       .mockRejectedValueOnce(new Error('syncCollection HTTP 500'));
 
-    await expect(syncVisibleRange(account, [calendar, other], start, end)).resolves.toBeUndefined();
+    await expect(syncVisibleRange(account, [calendar, other], start, end)).resolves.toEqual({ failedCount: 1 });
   });
 
   it('throws when every calendar fails', async () => {
@@ -368,7 +368,7 @@ describe('syncVisibleRange — delta fallback to range fetch', () => {
     mockSyncCollection.mockRejectedValue(new Error('syncCollection HTTP 501'));
     mockFetchForCalendars.mockResolvedValue({ events: [], syncedCalendarIds: [calendar.id], failures: [] });
 
-    await expect(syncVisibleRange(account, [calendar], start, end)).resolves.toBeUndefined();
+    await expect(syncVisibleRange(account, [calendar], start, end)).resolves.toEqual({ failedCount: 1 });
 
     expect(mockFetchForCalendars).toHaveBeenCalledWith(account, [calendar], start, end);
   });
@@ -393,7 +393,7 @@ describe('syncVisibleRange — delta fallback to range fetch', () => {
     mockSyncCollection.mockResolvedValue({ changed: ['h1', 'h2'], deleted: [], newToken: 't2', reset: false });
     mockFetchByHrefs.mockResolvedValue({ events: [evt('h1')], returnedHrefs: new Set(['h1']) });
 
-    await expect(syncVisibleRange(account, [calendar], start, end)).resolves.toBeUndefined();
+    await expect(syncVisibleRange(account, [calendar], start, end)).resolves.toEqual({ failedCount: 1 });
 
     expect(mockFetchForCalendars).toHaveBeenCalledWith(account, [calendar], start, end);
   });

@@ -87,7 +87,12 @@
     "calendarNotifications": "Notifications de {{name}}",
     "calendarVisibility": "Afficher {{name}}",
     "importIcs": "Importer un fichier .ics",
-    "showCompletedTasks": "Afficher les tâches terminées"
+    "showCompletedTasks": "Afficher les tâches terminées",
+    "syncError": "Échec de la synchronisation — appuyer pour réessayer",
+    "lastSyncedJustNow": "Synchronisé à l'instant",
+    "lastSyncedMinutes": "Synchronisé il y a {{count}} min",
+    "lastSyncedAt": "Synchronisé à {{time}}",
+    "authLostBanner": "Session expirée — appuyer pour se reconnecter"
   },
   "task": {
     "pending": "Tâche",

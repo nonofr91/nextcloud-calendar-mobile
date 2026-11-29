@@ -1,6 +1,6 @@
 import { memo, useRef, useCallback, useMemo, useLayoutEffect, useEffect, forwardRef, useImperativeHandle, useState } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, type ViewToken,
+  View, Text, FlatList, RefreshControl, TouchableOpacity, StyleSheet, type ViewToken,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import dayjs from 'dayjs';
@@ -23,6 +23,8 @@ interface Props {
   onPressEvent: (event: CalendarEvent) => void;
   onPressCell: (date: Date) => void;
   onVisibleDateChange?: (date: Date) => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }
 
 const HEADER_HEIGHT = 57;
@@ -156,7 +158,7 @@ type Row =
   | { type: 'item'; key: string; date: Date; event: CalendarEvent };
 
 const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
-  { events, onPressEvent, onPressCell, onVisibleDateChange }, ref
+  { events, onPressEvent, onPressCell, onVisibleDateChange, onRefresh, refreshing }, ref
 ) {
   const theme = useTheme();
   const listRef = useRef<FlatList<Row>>(null);
@@ -392,6 +394,16 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
       onContentSizeChange={issuePendingJump}
       onLayout={issuePendingJump}
       scrollEventThrottle={32}
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing ?? false}
+            onRefresh={onRefresh}
+            tintColor={theme.colors.textSecondary}
+            colors={[theme.colors.primary]}
+          />
+        ) : undefined
+      }
       onViewableItemsChanged={onViewableItemsChanged}
       viewabilityConfig={viewabilityConfig.current}
     />

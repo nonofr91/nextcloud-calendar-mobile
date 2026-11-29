@@ -87,7 +87,12 @@
     "calendarNotifications": "Notificacions per {{name}}",
     "calendarVisibility": "Afichar {{name}}",
     "importIcs": "Importar un fichièr .ics",
-    "showCompletedTasks": "Mostrar los prètzfets acabats"
+    "showCompletedTasks": "Mostrar los prètzfets acabats",
+    "syncError": "Fracàs de la sincronizacion — tocatz per tornar ensajar",
+    "lastSyncedJustNow": "Sincronizat a l'instant",
+    "lastSyncedMinutes": "Sincronizat fa {{count}} min",
+    "lastSyncedAt": "Sincronizat a {{time}}",
+    "authLostBanner": "Session expirada — tocatz per vos reconnectar"
   },
   "task": {
     "pending": "Prètzfet",

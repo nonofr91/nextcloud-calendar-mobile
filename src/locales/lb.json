@@ -87,7 +87,12 @@
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
-    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
+    "syncError": "Synchronisatioun feelgeschloen — drécken fir et erneut ze probéieren",
+    "lastSyncedJustNow": "Elo synchroniséiert",
+    "lastSyncedMinutes": "Viru {{count}} Min synchroniséiert",
+    "lastSyncedAt": "Synchroniséiert ëm {{time}}",
+    "authLostBanner": "Sessioun ofgelaf — drécken fir nees ze verbannen"
   },
   "task": {
     "pending": "Aufgab",

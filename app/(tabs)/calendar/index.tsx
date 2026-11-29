@@ -17,6 +17,8 @@ import { createNavigationGuard } from '@/utils/navigationGuard';
 import type { CalendarEvent, RecurrenceEditScope } from '@/types';
 import { useCalendarNavigation } from '@/features/calendar/hooks/useCalendarNavigation';
 import { useCalendarData } from '@/features/calendar/hooks/useCalendarData';
+import { SyncErrorBanner } from '@/features/calendar/components/SyncErrorBanner';
+import { AuthLostBanner } from '@/features/calendar/components/AuthLostBanner';
 import { useCalendarDrawer } from '@/features/calendar/hooks/useCalendarDrawer';
 import { useZoom } from '@/features/calendar/hooks/useZoom';
 import { useMonthReturn } from '@/features/calendar/hooks/useMonthReturn';
@@ -83,7 +85,7 @@ export default function CalendarScreen() {
 
   const { hourRowHeight, cellHeight, commitZoom } = useZoom();
   const {
-    activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader,
+    activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, userRefreshing, retrySync,
   } = useCalendarData(fetchDate, viewMode === 'schedule');
   const insets = useSafeAreaInsets();
   const drawer = useCalendarDrawer();
@@ -231,6 +233,8 @@ export default function CalendarScreen() {
       />
 
       <OfflineBanner />
+      <SyncErrorBanner onRetry={retrySync} />
+      <AuthLostBanner account={activeAccount} />
 
       <View style={styles.viewArea}>
         <ViewLayer visible={deferredViewMode === 'month'}>
@@ -257,6 +261,8 @@ export default function CalendarScreen() {
               onPressEvent={handlePressEventFromMonth}
               onPressCell={handlePressCell}
               onVisibleDateChange={nav.setAgendaVisibleDate}
+              onRefresh={retrySync}
+              refreshing={userRefreshing}
             />
           )}
         </ViewLayer>
