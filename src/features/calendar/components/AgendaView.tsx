@@ -171,12 +171,14 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
   const extensionPendingRef = useRef({ past: false, future: false });
 
   const { rows, stickyIndices, offsets, todayIndex } = useMemo(() => {
+    const t0 = performance.now();
     const today = dayjs();
     const sections = buildAgendaSections(
       events,
       today.subtract(rangeDays.past, 'day').toDate(),
       today.add(rangeDays.future, 'day').toDate(),
     );
+    const t1 = performance.now();
     const out: Row[] = [];
     const sticky: number[] = [];
     const offs: number[] = [];
@@ -194,6 +196,12 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
         out.push({ type: 'item', key: s.key, date: s.date, event: e });
       }
     }
+    const t2 = performance.now();
+    console.log(
+      `[renderLogged] sections=${(t1 - t0).toFixed(1)}ms rows=${(t2 - t1).toFixed(1)}ms`
+      + ` total=${(t2 - t0).toFixed(1)}ms days=${rangeDays.past + rangeDays.future}`
+      + ` events=${events.length} rows=${out.length}`,
+    );
     return { rows: out, stickyIndices: sticky, offsets: offs, todayIndex: todayIdx };
   }, [events, todayKey, rangeDays]);
 
