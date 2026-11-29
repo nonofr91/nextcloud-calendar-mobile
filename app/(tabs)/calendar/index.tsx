@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,6 +23,7 @@ import { useCalendarDrawer } from '@/features/calendar/hooks/useCalendarDrawer';
 import { useZoom } from '@/features/calendar/hooks/useZoom';
 import { useMonthReturn } from '@/features/calendar/hooks/useMonthReturn';
 import { CalendarTopBar } from '@/features/calendar/components/CalendarTopBar';
+import { GoToDateSheet } from '@/features/calendar/components/GoToDateSheet';
 import { TimeGridView } from '@/features/calendar/components/TimeGridView';
 import { ViewLayer } from '@/features/calendar/components/ViewLayer';
 import { CalendarFab } from '@/features/calendar/components/CalendarFab';
@@ -54,6 +55,7 @@ export default function CalendarScreen() {
   const notifDisabledCalendarIds = useCalendarStore((s) => s.notifDisabledCalendarIds);
   const toggleCalendarNotifications = useCalendarStore((s) => s.toggleCalendarNotifications);
   const nav = useCalendarNavigation();
+  const [goToDateVisible, setGoToDateVisible] = useState(false);
   const { viewMode, date, fetchDate, agendaVisibleDate } = nav;
   const { openDay } = useMonthReturn(viewMode, nav.switchMode);
   const setViewMode = useCalendarStore((s) => s.setViewMode);
@@ -229,6 +231,7 @@ export default function CalendarScreen() {
         viewMode={viewMode}
         onOpenDrawer={drawer.openDrawer}
         onToday={nav.goToday}
+        onOpenGoToDate={() => setGoToDateVisible(true)}
         onSwitchMode={nav.switchMode}
       />
 
@@ -293,6 +296,23 @@ export default function CalendarScreen() {
       {showFullOverlay && <CalendarLoadingOverlay label={t('calendar.loadingCalendar')} />}
       {showSmallLoader && <Spinner size="small" color="secondary" style={styles.smallLoader} />}
 
+      <GoToDateSheet
+        visible={goToDateVisible}
+        currentDate={date}
+        onClose={() => setGoToDateVisible(false)}
+        onSelect={(d) => {
+          let target = d;
+          if (viewMode === 'workweek') {
+            const dow = d.getDay();
+            if (dow === 6) target = new Date(d.getFullYear(), d.getMonth(), 3, 12, 0, 0);
+            else if (dow === 0) target = new Date(d.getFullYear(), d.getMonth(), 2, 12, 0, 0);
+          }
+          nav.setDate(target);
+          if (viewMode === 'schedule') {
+            nav.agendaRef.current?.scrollToDate(dayjs(target).format('YYYY-MM-DD'));
+          }
+        }}
+      />
       <CalendarFab
         onPress={() => navGuard(() => {
           const shown = viewMode === 'schedule' ? agendaVisibleDate : date;

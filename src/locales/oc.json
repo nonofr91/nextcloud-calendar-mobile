@@ -92,7 +92,15 @@
     "lastSyncedJustNow": "Sincronizat a l'instant",
     "lastSyncedMinutes": "Sincronizat fa {{count}} min",
     "lastSyncedAt": "Sincronizat a {{time}}",
-    "authLostBanner": "Session expirada — tocatz per vos reconnectar"
+    "authLostBanner": "Session expirada — tocatz per vos reconnectar",
+    "goToDate": "Anar a la data",
+    "gestureHintsTitle": "Gests del calendièr",
+    "gestureHintMove": "Desplaçatz un eveniment per lo desplaçar",
+    "gestureHintResize": "Tiratz lo naut o lo bas d’un eveniment per ajustar sa durada",
+    "gestureHintCreate": "Pression longa sus una zòna voida per crear un eveniment",
+    "gestureHintsOk": "Comprés",
+    "previousYear": "Annada precedenta",
+    "nextYear": "Annada seguenta"
   },
   "task": {
     "pending": "Prètzfet",

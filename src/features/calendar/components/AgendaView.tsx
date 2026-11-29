@@ -151,6 +151,7 @@ const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
 
 export interface AgendaViewHandle {
   scrollToToday: () => void;
+  scrollToDate: (key: string) => void;
 }
 
 type Row =
@@ -354,6 +355,14 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
       lastJumpAtRef.current = now;
       userScrollingRef.current = false;
       pendingJumpRef.current = { key: todayKeyRef.current, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
+      issuePendingJump();
+      scheduleJumpCheck();
+    },
+    scrollToDate: (key: string) => {
+      const now = Date.now();
+      lastJumpAtRef.current = now;
+      userScrollingRef.current = false;
+      pendingJumpRef.current = { key, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
       issuePendingJump();
       scheduleJumpCheck();
     },
