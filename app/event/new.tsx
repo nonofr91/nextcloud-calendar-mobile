@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { EventDiscardDialog } from '@/features/event/components/EventDiscardDialog';
@@ -29,6 +29,7 @@ export default function NewEventScreen() {
   const createMutation = useCreateEvent(activeAccount!, calendars);
   const formRef = useRef<EventFormHandle>(null);
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const [formState, setFormState] = useState({ dirty: false, canSubmit: false });
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [discardVisible, setDiscardVisible] = useState(false);
@@ -62,9 +63,13 @@ export default function NewEventScreen() {
   async function handleSubmit(input: CreateEventInput) {
     if (!activeAccount) return;
     setSubmitError(null);
+    let ok = false;
     try {
-      await createMutation.mutateAsync(input);
+      ok = (await createMutation.mutateAsync(input)) === true;
     } catch {
+      ok = false;
+    }
+    if (!ok) {
       setSubmitError(t('event.errorCreateFailed'));
       return;
     }
@@ -102,7 +107,7 @@ export default function NewEventScreen() {
           submitError={submitError}
           account={activeAccount}
         />
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: 12 + insets.bottom }]}>
           <Button
             testID="event-form-save"
             size="large"

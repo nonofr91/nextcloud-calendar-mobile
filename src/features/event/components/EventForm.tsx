@@ -105,6 +105,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const [alarms, setAlarms] = useState<number[] | undefined>(initialValues?.alarms);
   const [transp, setTransp] = useState<EventTransp>(initialValues?.transp ?? 'opaque');
   const [status, setStatus] = useState<EventStatus>(initialValues?.status ?? 'confirmed');
+  const [pendingAttendeeText, setPendingAttendeeText] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
@@ -235,12 +236,13 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       summary, calendarId, allDay, dtstart: dtstart.getTime(), dtend: dtend.getTime(),
       description, location, attendees, rrule, alarms, transp, status, withTalkRoom,
     });
+    // pending attendee input starts empty — any text there is user input
   }
   const currentSnapshot = JSON.stringify({
     summary, calendarId, allDay, dtstart: dtstart.getTime(), dtend: dtend.getTime(),
     description, location, attendees, rrule, alarms, transp, status, withTalkRoom,
   });
-  const dirty = currentSnapshot !== initialSnapshotRef.current;
+  const dirty = currentSnapshot !== initialSnapshotRef.current || pendingAttendeeText;
   const lastReportedRef = useRef<{ dirty: boolean; canSubmit: boolean } | null>(null);
   useEffect(() => {
     const next = { dirty, canSubmit: summary.trim().length > 0 };
@@ -359,8 +361,8 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           />
         </View>
 
+        <View onLayout={(e) => onFieldLayout('calendar', e)}>
         <Stack gap={8}>
-          <View onLayout={(e) => onFieldLayout('calendar', e)}>
           <Typography variant="body2" color="secondary">{t('event.calendar')}</Typography>
           {writableCalendars.length === 0 && (
             <Typography variant="caption" color="danger">{t('event.noWritableCalendars')}</Typography>
@@ -385,8 +387,8 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           {disableCalendarChange && (
             <Typography variant="caption" color="secondary">{t('event.calendarLockedRecurring')}</Typography>
           )}
-          </View>
         </Stack>
+        </View>
 
         <Stack direction="horizontal" vAlign="center" hAlign="center">
           <Typography variant="body2" color="secondary">{t('event.allDay')}</Typography>
@@ -412,10 +414,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
                 key={mins}
                 testID={`event-form-duration-${mins}`}
                 accessibilityRole="button"
-                onPress={() => {
-                  setDtend(new Date(dtstart.getTime() + mins * 60000));
-                  setEndError(null);
-                }}
+                onPress={() => applyEnd(new Date(dtstart.getTime() + mins * 60000))}
                 style={styles.durationQuick}
               >
                 <Text style={[styles.durationQuickText, { color: theme.colors.textSecondary }]}>
@@ -515,6 +514,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           account={account}
           onInputLayout={(e) => onFieldLayout('attendee', e)}
           onInputFocus={() => scrollToField('attendee')}
+          onPendingTextChange={setPendingAttendeeText}
         />
 
         <TalkToggle

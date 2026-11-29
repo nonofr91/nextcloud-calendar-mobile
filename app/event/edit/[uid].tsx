@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { EventDiscardDialog } from '@/features/event/components/EventDiscardDialog';
@@ -39,6 +39,7 @@ export default function EditEventScreen() {
   const updateMutation = useUpdateEvent(activeAccount!, calendars);
   const formRef = useRef<EventFormHandle>(null);
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const [formState, setFormState] = useState({ dirty: false, canSubmit: true });
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [discardVisible, setDiscardVisible] = useState(false);
@@ -72,9 +73,13 @@ export default function EditEventScreen() {
   async function handleSubmit(input: CreateEventInput) {
     if (!activeAccount || !event) return;
     setSubmitError(null);
+    let ok = false;
     try {
-      await updateMutation.mutateAsync({ event, input, scope });
+      ok = (await updateMutation.mutateAsync({ event, input, scope })) === true;
     } catch {
+      ok = false;
+    }
+    if (!ok) {
       setSubmitError(t('event.errorUpdateFailed'));
       return;
     }
@@ -146,7 +151,7 @@ export default function EditEventScreen() {
           disableCalendarChange={event.isRecurring}
           account={activeAccount}
         />
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: 12 + insets.bottom }]}>
           <Button
             testID="event-form-save"
             size="large"

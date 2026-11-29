@@ -15,13 +15,18 @@ interface Props {
   account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
   onInputLayout?: (event: LayoutChangeEvent) => void;
   onInputFocus?: () => void;
+  onPendingTextChange?: (hasPendingText: boolean) => void;
 }
 
-export function AttendeesField({ attendees, onChange, account, onInputLayout, onInputFocus }: Props) {
+export function AttendeesField({ attendees, onChange, account, onInputLayout, onInputFocus, onPendingTextChange }: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
 
-  const [attendeeInput, setAttendeeInput] = useState('');
+  const [attendeeInput, setAttendeeInputState] = useState('');
+  function setAttendeeInput(v: string) {
+    setAttendeeInputState(v);
+    onPendingTextChange?.(v.trim().length > 0);
+  }
   const { suggestions, loading: contactsLoading } = useContactSuggestions({
     account: account ?? null,
     query: attendeeInput,

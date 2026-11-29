@@ -25,9 +25,17 @@ appId: com.soluce.nextcloudcalendar
 - tapOn:
     id: event-form-save
 - extendedWaitUntil:
-    visible: "Failed to create event"
+    visible:
+      id: event-form-submit-error
     timeout: 30000
-- tapOn: "OK"
+# the form stays open with the error banner; leave via the discard dialog
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: discard-confirm
+    timeout: 5000
+- tapOn:
+    id: discard-confirm
 - assertNotVisible: ${TITLE}
 - setAirplaneMode: disabled
 - extendedWaitUntil:
