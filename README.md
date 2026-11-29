@@ -108,6 +108,7 @@ Create, view, and edit calendar events with support for:
 - Recurring event detection
 - Multiple reminders per event, configurable defaults, and custom offsets
 - Event duplication from the detail view — a byte-level copy of the stored event (attendees, alarms, recurrence, overrides) under a fresh UID
+- Undo instead of confirmation dialogs: deleting, moving, or creating an event shows a toast with an Undo action — deletion is committed to the server only when the toast expires, so undoing a delete is instant
 
 ### Tasks
 Tasks (VTODO) from your calendars — including Nextcloud Tasks lists and Deck cards — appear alongside events. Complete or reopen a task from its detail screen (recurring tasks stay read-only); completed tasks show struck through and can be hidden in Settings → Calendar.
