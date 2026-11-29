@@ -12,9 +12,9 @@ interface Props {
 }
 
 function HintRow({ icon, text }: { icon: React.ReactNode; text: string }) {
-  const { colors } = useTheme();
+  const { colors, spacing } = useTheme();
   return (
-    <Stack direction="horizontal" vAlign="center" gap={14} style={styles.row}>
+    <Stack direction="horizontal" vAlign="center" gap={spacing.md} style={styles.row}>
       {icon}
       <Typography variant="body2" color="text" style={styles.hintText}>
         {text}
@@ -24,12 +24,12 @@ function HintRow({ icon, text }: { icon: React.ReactNode; text: string }) {
 }
 
 export function GestureHintsSheet({ visible, onClose, onAcknowledge }: Props) {
-  const { colors } = useTheme();
+  const { colors, spacing } = useTheme();
   const { t } = useTranslation();
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('calendar.gestureHintsTitle')}>
-      <Stack gap={18} style={styles.body}>
+      <Stack gap={spacing.lg} style={[styles.body, { paddingHorizontal: spacing.xl, paddingTop: spacing.sm }]}>
         <HintRow
           icon={<MoveVertical size={26} color={colors.primary} />}
           text={t('calendar.gestureHintMove')}
@@ -55,7 +55,7 @@ export function GestureHintsSheet({ visible, onClose, onAcknowledge }: Props) {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 20, paddingTop: 8 },
+  body: {},
   row: { alignItems: 'center' },
   hintText: { flex: 1 },
 });
