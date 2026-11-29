@@ -30,6 +30,7 @@ let mockEvent: CalendarEvent | undefined;
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockMutateAsync = jest.fn();
+let capturedBeforeRemove: ((e: unknown) => void) | null = null;
 
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
@@ -41,7 +42,10 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
   }),
   useNavigation: () => ({
-    addListener: jest.fn(() => jest.fn()),
+    addListener: jest.fn((event: string, cb: (e: unknown) => void) => {
+      if (event === 'beforeRemove') capturedBeforeRemove = cb;
+      return jest.fn();
+    }),
     dispatch: jest.fn(),
   }),
 }));
@@ -112,6 +116,7 @@ describe('EditEventScreen submit failure', () => {
     mockBack.mockClear();
     mockReplace.mockClear();
     mockMutateAsync.mockReset();
+    capturedBeforeRemove = null;
   });
 
   it('keeps the draft and shows the error banner when the update resolves false', async () => {
@@ -136,5 +141,31 @@ describe('EditEventScreen submit failure', () => {
 
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
     expect(queryByTestId('event-form-submit-error')).toBeNull();
+  });
+
+  it('does not trigger the discard guard when a dirty form is saved successfully', async () => {
+    mockMutateAsync.mockResolvedValue(true);
+    const { getByTestId } = render(<EditEventScreen />, { wrapper });
+
+    fireEvent.changeText(getByTestId('event-form-title'), 'Edited title');
+    fireEvent.press(getByTestId('event-form-save'));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(capturedBeforeRemove).not.toBeNull();
+
+    const preventDefault = jest.fn();
+    capturedBeforeRemove!({ preventDefault, data: { action: 'GO_BACK' } });
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('triggers the discard guard for a dirty form that was never saved', async () => {
+    const { getByTestId } = render(<EditEventScreen />, { wrapper });
+
+    fireEvent.changeText(getByTestId('event-form-title'), 'Edited title');
+    await waitFor(() => expect(capturedBeforeRemove).not.toBeNull());
+
+    const preventDefault = jest.fn();
+    capturedBeforeRemove!({ preventDefault, data: { action: 'GO_BACK' } });
+    expect(preventDefault).toHaveBeenCalled();
+    expect(mockBack).not.toHaveBeenCalled();
   });
 });
