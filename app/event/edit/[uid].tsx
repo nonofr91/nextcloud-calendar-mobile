@@ -1,9 +1,9 @@
-import { useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter, useTheme } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react-native';
+import { EventDiscardDialog } from '@/features/event/components/EventDiscardDialog';
 import { useEventByUid } from '@/database/useEventByUid';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
@@ -13,7 +13,7 @@ import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import { useAccountStore } from '@/stores/accountStore';
 import { EventForm, type EventFormHandle } from '@/features/event/components/EventForm';
 import {
-  ViewContainer, Stack, Typography, Button, IconButton, Spinner, ScreenHeader,
+  ViewContainer, Stack, Typography, Button, Spinner, ScreenHeader,
 } from '@/ui/components';
 import { goBackOrHome } from '@/utils/navigationGuard';
 import type { CreateEventInput, RecurrenceEditScope } from '@/types';
@@ -22,7 +22,6 @@ export default function EditEventScreen() {
   const { uid, scope: scopeParam } = useLocalSearchParams<{ uid: string; scope?: string }>();
   const router = useRouter();
   const { t } = useTranslation();
-  const { colors } = useTheme();
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const accounts = useAccounts();
   const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? null;
@@ -39,10 +38,47 @@ export default function EditEventScreen() {
 
   const updateMutation = useUpdateEvent(activeAccount!, calendars);
   const formRef = useRef<EventFormHandle>(null);
+  const navigation = useNavigation();
+  const [formState, setFormState] = useState({ dirty: false, canSubmit: true });
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [discardVisible, setDiscardVisible] = useState(false);
+  const dirtyRef = useRef(false);
+  const submittedRef = useRef(false);
+  const pendingActionRef = useRef<Parameters<typeof navigation.dispatch>[0] | null>(null);
+
+  useEffect(() => {
+    const sub = navigation.addListener('beforeRemove', (e) => {
+      if (!dirtyRef.current || submittedRef.current) return;
+      e.preventDefault();
+      pendingActionRef.current = e.data.action;
+      setDiscardVisible(true);
+    });
+    return sub;
+  }, [navigation]);
+
+  function handleStateChange(state: { dirty: boolean; canSubmit: boolean }) {
+    dirtyRef.current = state.dirty;
+    setFormState(state);
+    setSubmitError((prev) => (prev && state.dirty ? null : prev));
+  }
+
+  function handleDiscardConfirm() {
+    setDiscardVisible(false);
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    if (action) navigation.dispatch(action);
+  }
 
   async function handleSubmit(input: CreateEventInput) {
     if (!activeAccount || !event) return;
-    await updateMutation.mutateAsync({ event, input, scope });
+    setSubmitError(null);
+    try {
+      await updateMutation.mutateAsync({ event, input, scope });
+    } catch {
+      setSubmitError(t('event.errorUpdateFailed'));
+      return;
+    }
+    submittedRef.current = true;
     goBackOrHome(router);
   }
 
@@ -97,21 +133,6 @@ export default function EditEventScreen() {
         <ScreenHeader
           title={`${t('event.editEvent')}${scopeLabel}`}
           onBack={() => router.back()}
-          right={
-            <IconButton
-              testID="event-form-save"
-              glass
-              round
-              size={40}
-              onPress={updateMutation.isPending ? undefined : () => formRef.current?.submit()}
-              accessibilityRole="button"
-              accessibilityLabel={updateMutation.isPending ? t('event.saving') : t('event.updateEvent')}
-            >
-              {updateMutation.isPending
-                ? <Spinner />
-                : <Check size={22} color={colors.primary} />}
-            </IconButton>
-          }
         />
         <EventForm
           ref={formRef}
@@ -119,9 +140,26 @@ export default function EditEventScreen() {
           organizerEmail={organizerEmail}
           organizerName={organizerName}
           onSubmit={handleSubmit}
+          onStateChange={handleStateChange}
+          submitError={submitError}
           initialValues={initialValues}
           disableCalendarChange={event.isRecurring}
           account={activeAccount}
+        />
+        <View style={styles.bottomBar}>
+          <Button
+            testID="event-form-save"
+            size="large"
+            title={t('event.saveEvent')}
+            loading={updateMutation.isPending}
+            disabled={!formState.canSubmit || updateMutation.isPending}
+            onPress={() => formRef.current?.submit()}
+          />
+        </View>
+        <EventDiscardDialog
+          visible={discardVisible}
+          onKeepEditing={() => { pendingActionRef.current = null; setDiscardVisible(false); }}
+          onDiscard={handleDiscardConfirm}
         />
       </SafeAreaView>
     </ViewContainer>
@@ -130,4 +168,5 @@ export default function EditEventScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  bottomBar: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
 });

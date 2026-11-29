@@ -220,7 +220,11 @@
     "statusCancelled": "Cancelled",
     "deleted": "Event deleted",
     "created": "Event created",
-    "moved": "Event moved"
+    "moved": "Event moved",
+    "discardTitle": "Discard changes?",
+    "discardMessage": "Your input has not been saved. If you leave, it will be lost.",
+    "discardKeepEditing": "Keep editing",
+    "discardQuit": "Leave without saving"
   },
   "import": {
     "title": "Import Event",

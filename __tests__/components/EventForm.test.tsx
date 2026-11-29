@@ -524,3 +524,71 @@ describe('EventForm testIDs', () => {
     expect(getByTestId('event-form-alert-default').props.accessibilityState).toMatchObject({ selected: false });
   });
 });
+
+
+describe('EventForm batch C — duration, dirty state, submit error', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('shows the computed duration chip for timed events', () => {
+    const dtstart = new Date(2026, 11, 2, 14, 0);
+    const dtend = new Date(2026, 11, 2, 15, 30);
+    const { getByTestId } = render(
+      <EventForm {...baseProps} initialValues={{ dtstart, dtend }} />,
+    );
+    expect(getByTestId('event-form-duration').children.join('')).toBe('1h30');
+  });
+
+  it('hides the duration chip for all-day events', () => {
+    const dtstart = new Date(2026, 11, 2, 14, 0);
+    const dtend = new Date(2026, 11, 2, 15, 30);
+    const { queryByTestId } = render(
+      <EventForm {...baseProps} initialValues={{ dtstart, dtend, allDay: true }} />,
+    );
+    expect(queryByTestId('event-form-duration')).toBeNull();
+  });
+
+  it('quick duration shortcut moves the end relative to the start', () => {
+    const dtstart = new Date(2026, 11, 2, 14, 0);
+    const dtend = new Date(2026, 11, 2, 15, 30);
+    const { getByTestId } = render(
+      <EventForm {...baseProps} initialValues={{ dtstart, dtend }} />,
+    );
+    fireEvent.press(getByTestId('event-form-duration-30'));
+    expect(getByTestId('event-form-duration').children.join('')).toBe('30min');
+  });
+
+  it('reports dirty=false then dirty=true via onStateChange when the title changes', async () => {
+    const states: { dirty: boolean; canSubmit: boolean }[] = [];
+    const { getByTestId } = render(
+      <EventForm {...baseProps} onStateChange={(s) => states.push(s)} />,
+    );
+    await waitFor(() => expect(states.length).toBeGreaterThan(0));
+    expect(states[0].dirty).toBe(false);
+
+    fireEvent.changeText(getByTestId('event-form-title'), 'Dentist');
+    await waitFor(() => expect(states.some((s) => s.dirty)).toBe(true));
+  });
+
+  it('reports canSubmit=false while the title is empty, true once filled', async () => {
+    const states: { dirty: boolean; canSubmit: boolean }[] = [];
+    const { getByTestId } = render(
+      <EventForm {...baseProps} onStateChange={(s) => states.push(s)} />,
+    );
+    await waitFor(() => expect(states.length).toBeGreaterThan(0));
+    expect(states[0].canSubmit).toBe(false);
+
+    fireEvent.changeText(getByTestId('event-form-title'), 'Dentist');
+    await waitFor(() => expect(states.some((s) => s.canSubmit)).toBe(true));
+  });
+
+  it('renders the submit error banner when submitError is set', () => {
+    const { getByTestId, queryByTestId, rerender } = render(
+      <EventForm {...baseProps} submitError={null} />,
+    );
+    expect(queryByTestId('event-form-submit-error')).toBeNull();
+    rerender(<EventForm {...baseProps} submitError="Failed to create event" />);
+    expect(getByTestId('event-form-submit-error')).toBeTruthy();
+  });
+});

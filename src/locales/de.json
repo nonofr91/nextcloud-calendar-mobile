@@ -220,7 +220,11 @@
     "statusCancelled": "Abgesagt",
     "deleted": "Termin gelöscht",
     "created": "Termin erstellt",
-    "moved": "Termin verschoben"
+    "moved": "Termin verschoben",
+    "discardTitle": "Änderungen verwerfen?",
+    "discardMessage": "Ihre Eingabe wurde nicht gespeichert. Wenn Sie verlassen, geht sie verloren.",
+    "discardKeepEditing": "Weiter bearbeiten",
+    "discardQuit": "Ohne Speichern verlassen"
   },
   "import": {
     "title": "Import Event",

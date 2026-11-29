@@ -220,7 +220,11 @@
     "statusCancelled": "Annulé",
     "deleted": "Événement supprimé",
     "created": "Événement créé",
-    "moved": "Événement déplacé"
+    "moved": "Événement déplacé",
+    "discardTitle": "Abandonner les modifications ?",
+    "discardMessage": "Votre saisie n'a pas été enregistrée. Si vous quittez, elle sera perdue.",
+    "discardKeepEditing": "Continuer l'édition",
+    "discardQuit": "Quitter sans enregistrer"
   },
   "import": {
     "title": "Importer un événement",
