@@ -132,3 +132,8 @@ Mesures instrumentées émulateur (516 events, protocole 20 flings) :
 - #44 MERGÉE (diff full-sync, token-reset fix, InteractionManager defer, instrumentation)
 - #45 OUVERTE — buildAgendaSections natif (ce chantier)
 
+
+## Convention PR — objectifs recherchés
+
+Chaque PR (UX ou perf) doit ouvrir avec une section « Objectif recherché » : problème observé en usage réel, conséquence utilisateur, objectif du changement et critère de réussite mesurable — avant le résumé technique. Appliqué rétroactivement aux PR #39/#43/#44/#45/#46 (fork) et #450/#451 (upstream) le 2026-11-29.
+
