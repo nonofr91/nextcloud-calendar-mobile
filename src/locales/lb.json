@@ -92,7 +92,8 @@
     "lastSyncedJustNow": "Elo synchroniséiert",
     "lastSyncedMinutes": "Viru {{count}} Min synchroniséiert",
     "lastSyncedAt": "Synchroniséiert ëm {{time}}",
-    "authLostBanner": "Sessioun ofgelaf — drécken fir nees ze verbannen"
+    "authLostBanner": "Sessioun ofgelaf — drécken fir nees ze verbannen",
+    "goToDate": "Op den Datum goen"
   },
   "task": {
     "pending": "Aufgab",

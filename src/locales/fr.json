@@ -92,7 +92,8 @@
     "lastSyncedJustNow": "Synchronisé à l'instant",
     "lastSyncedMinutes": "Synchronisé il y a {{count}} min",
     "lastSyncedAt": "Synchronisé à {{time}}",
-    "authLostBanner": "Session expirée — appuyer pour se reconnecter"
+    "authLostBanner": "Session expirée — appuyer pour se reconnecter",
+    "goToDate": "Aller à la date"
   },
   "task": {
     "pending": "Tâche",

@@ -92,7 +92,8 @@
     "lastSyncedJustNow": "Synkroniseret lige nu",
     "lastSyncedMinutes": "Synkroniseret for {{count}} min siden",
     "lastSyncedAt": "Synkroniseret kl. {{time}}",
-    "authLostBanner": "Session udløbet — tryk for at genoprette forbindelsen"
+    "authLostBanner": "Session udløbet — tryk for at genoprette forbindelsen",
+    "goToDate": "Gå til dato"
   },
   "task": {
     "pending": "Opgave",

@@ -15,6 +15,7 @@ interface Props {
   onOpenDrawer: () => void;
   onToday: () => void;
   onSwitchMode: (mode: ViewMode) => void;
+  onOpenGoToDate: () => void;
 }
 
 const VIEW_MODE_KEYS: Record<ViewMode, string> = {
@@ -26,7 +27,7 @@ const VIEW_MODE_KEYS: Record<ViewMode, string> = {
   schedule: 'calendar.schedule',
 };
 
-function CalendarTopBarImpl({ headerTitle, isToday, viewMode, onOpenDrawer, onToday, onSwitchMode }: Props) {
+function CalendarTopBarImpl({ headerTitle, isToday, viewMode, onOpenDrawer, onToday, onSwitchMode, onOpenGoToDate }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const todayDisabled = isToday;
@@ -43,18 +44,19 @@ function CalendarTopBarImpl({ headerTitle, isToday, viewMode, onOpenDrawer, onTo
           </Icon>
         </AnimatedPressable>
 
-        <Typography
-          variant="body2"
-          weight="700"
-          color="text"
-          align="center"
-          nowrap
-          adjustsFontSizeToFit
-          minimumFontScale={0.8}
-          style={styles.title}
-        >
-          {headerTitle}
-        </Typography>
+        <AnimatedPressable testID="calendar-goto-date" onPress={onOpenGoToDate} hitSlop={4} style={styles.titleBtn}>
+          <Typography
+            variant="body2"
+            weight="700"
+            color="text"
+            align="center"
+            nowrap
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
+            {headerTitle}
+          </Typography>
+        </AnimatedPressable>
 
         <AnimatedPressable
           testID="calendar-today"
@@ -85,7 +87,7 @@ export const CalendarTopBar = memo(CalendarTopBarImpl);
 const styles = StyleSheet.create({
   headerRow: { height: 44, paddingHorizontal: 12, paddingBottom: 4, alignItems: 'center' },
   hamburger: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -4 },
-  title: { flex: 1, marginHorizontal: 4 },
+  titleBtn: { flex: 1, marginHorizontal: 4, height: 44, alignItems: 'center', justifyContent: 'center' },
   todayBtn: { minWidth: 44, height: 44, paddingLeft: 6, alignItems: 'flex-end', justifyContent: 'center' },
   pills: { paddingHorizontal: 12, paddingBottom: 8, gap: 8 },
 });

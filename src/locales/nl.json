@@ -92,7 +92,8 @@
     "lastSyncedJustNow": "Zojuist gesynchroniseerd",
     "lastSyncedMinutes": "{{count}} min geleden gesynchroniseerd",
     "lastSyncedAt": "Gesynchroniseerd om {{time}}",
-    "authLostBanner": "Sessie verlopen — tik om opnieuw te verbinden"
+    "authLostBanner": "Sessie verlopen — tik om opnieuw te verbinden",
+    "goToDate": "Ga naar datum"
   },
   "task": {
     "pending": "Taak",

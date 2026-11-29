@@ -92,7 +92,8 @@
     "lastSyncedJustNow": "Synced just now",
     "lastSyncedMinutes": "Synced {{count}} min ago",
     "lastSyncedAt": "Synced at {{time}}",
-    "authLostBanner": "Session expired — tap to reconnect"
+    "authLostBanner": "Session expired — tap to reconnect",
+    "goToDate": "Go to date"
   },
   "task": {
     "pending": "Task",

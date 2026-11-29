@@ -92,7 +92,8 @@
     "lastSyncedJustNow": "Gerade synchronisiert",
     "lastSyncedMinutes": "Vor {{count}} Min. synchronisiert",
     "lastSyncedAt": "Synchronisiert um {{time}}",
-    "authLostBanner": "Sitzung abgelaufen — zum erneuten Verbinden tippen"
+    "authLostBanner": "Sitzung abgelaufen — zum erneuten Verbinden tippen",
+    "goToDate": "Zu Datum springen"
   },
   "task": {
     "pending": "Aufgabe",
