@@ -95,6 +95,20 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
             )}
           </View>
         </View>
+        {durationMin >= 30 && (
+          <>
+            <View
+              testID={`event-grip-top-${event._event.uid}`}
+              style={[styles.grip, styles.gripTop, { backgroundColor: ink.text }]}
+              pointerEvents="none"
+            />
+            <View
+              testID={`event-grip-bottom-${event._event.uid}`}
+              style={[styles.grip, styles.gripBottom, { backgroundColor: ink.text }]}
+              pointerEvents="none"
+            />
+          </>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -109,6 +123,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 3 },
+  grip: {
+    position: 'absolute',
+    left: '25%',
+    width: '50%',
+    height: 3,
+    borderRadius: 2,
+    opacity: 0.45,
+  },
+  gripTop: { top: 1 },
+  gripBottom: { bottom: 1 },
   cardText: { flex: 1 },
   doneText: { textDecorationLine: 'line-through' },
 });

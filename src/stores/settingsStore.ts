@@ -21,6 +21,7 @@ interface SettingsState {
   reduceMotion: boolean;
   talkOpenMode: TalkOpenMode;
   defaultCalendarByAccount: Record<string, string>;
+  gestureHintsSeen: boolean;
   setThemePreference: (pref: ThemePreference) => void;
   setLanguage: (lang: AppLanguage) => void;
   setWeekStartsOn: (v: 0 | 1) => void;
@@ -32,6 +33,7 @@ interface SettingsState {
   setHapticsEnabled: (v: boolean) => void;
   setReduceMotion: (v: boolean) => void;
   setTalkOpenMode: (v: TalkOpenMode) => void;
+  setGestureHintsSeen: (v: boolean) => void;
   setDefaultCalendar: (accountId: string, calendarId: string | undefined) => void;
 }
 
@@ -48,6 +50,7 @@ export const useSettingsStore = create<SettingsState>()(
       allDayAlerts: [],
       hapticsEnabled: true,
       reduceMotion: false,
+      gestureHintsSeen: false,
       talkOpenMode: 'app',
       defaultCalendarByAccount: {},
       setTimedAlerts: (v) => set({ timedAlerts: v }),
@@ -60,6 +63,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLiveActivityEnabled: (v) => set({ liveActivityEnabled: v }),
       setHapticsEnabled: (v) => set({ hapticsEnabled: v }),
       setReduceMotion: (v) => set({ reduceMotion: v }),
+      setGestureHintsSeen: (v) => set({ gestureHintsSeen: v }),
       setTalkOpenMode: (v) => set({ talkOpenMode: v }),
       setDefaultCalendar: (accountId, calendarId) =>
         set((s) => {
