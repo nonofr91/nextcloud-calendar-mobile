@@ -1,5 +1,5 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Platform, KeyboardAvoidingView, Keyboard, useWindowDimensions, LayoutChangeEvent } from 'react-native';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Platform, KeyboardAvoidingView, Keyboard, Pressable, useWindowDimensions, LayoutChangeEvent } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
@@ -43,6 +43,8 @@ interface Props {
   organizerEmail: string;
   organizerName: string;
   onSubmit: (input: CreateEventInput) => void;
+  onStateChange?: (state: { dirty: boolean; canSubmit: boolean }) => void;
+  submitError?: string | null;
   initialValues?: InitialValues;
   disableCalendarChange?: boolean;
   account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
@@ -54,8 +56,20 @@ export interface EventFormHandle {
 
 type AndroidPickerStep = null | { target: 'start' | 'end'; step: 'date' | 'time'; partial?: Date };
 
+
+function formatEventDuration(ms: number): string {
+  const totalMin = Math.round(ms / 60000);
+  if (totalMin < 60) return `${totalMin}min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`;
+}
+
+const QUICK_DURATIONS_MIN = [30, 60, 120];
+
 export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   calendars, defaultDate, organizerEmail, organizerName, onSubmit,
+  onStateChange, submitError,
   initialValues, disableCalendarChange = false, account,
 }: Props, ref) {
   const theme = useTheme();
@@ -91,6 +105,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const [alarms, setAlarms] = useState<number[] | undefined>(initialValues?.alarms);
   const [transp, setTransp] = useState<EventTransp>(initialValues?.transp ?? 'opaque');
   const [status, setStatus] = useState<EventStatus>(initialValues?.status ?? 'confirmed');
+  const [pendingAttendeeText, setPendingAttendeeText] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
@@ -191,14 +206,14 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
     Keyboard.dismiss();
     setTitleError(null);
     setCalendarError(null);
-    if (!summary.trim()) { setTitleError(t('event.errorTitleRequired')); return; }
-    if (!calendarId) { setCalendarError(t('event.errorSelectCalendar')); return; }
+    if (!summary.trim()) { setTitleError(t('event.errorTitleRequired')); scrollToField('title'); return; }
+    if (!calendarId) { setCalendarError(t('event.errorSelectCalendar')); scrollToField('calendar'); return; }
     if (allDay) {
       if (dayjs(dtend).startOf('day').isBefore(dayjs(dtstart).startOf('day'))) {
-        setEndError(t('event.errorEndAfterStart')); return;
+        setEndError(t('event.errorEndAfterStart')); scrollToField('dates'); return;
       }
     } else if (dtend <= dtstart) {
-      setEndError(t('event.errorEndAfterStart')); return;
+      setEndError(t('event.errorEndAfterStart')); scrollToField('dates'); return;
     }
     const { timedAlerts, allDayAlerts } = useSettingsStore.getState();
     const willAlert = alarms === undefined
@@ -214,6 +229,29 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       extraLines: initialValues?.extraLines,
     });
   }
+
+  const initialSnapshotRef = useRef<string | null>(null);
+  if (initialSnapshotRef.current === null) {
+    initialSnapshotRef.current = JSON.stringify({
+      summary, calendarId, allDay, dtstart: dtstart.getTime(), dtend: dtend.getTime(),
+      description, location, attendees, rrule, alarms, transp, status, withTalkRoom,
+    });
+    // pending attendee input starts empty — any text there is user input
+  }
+  const currentSnapshot = JSON.stringify({
+    summary, calendarId, allDay, dtstart: dtstart.getTime(), dtend: dtend.getTime(),
+    description, location, attendees, rrule, alarms, transp, status, withTalkRoom,
+  });
+  const dirty = currentSnapshot !== initialSnapshotRef.current || pendingAttendeeText;
+  const lastReportedRef = useRef<{ dirty: boolean; canSubmit: boolean } | null>(null);
+  useEffect(() => {
+    const next = { dirty, canSubmit: summary.trim().length > 0 };
+    const prev = lastReportedRef.current;
+    if (!prev || prev.dirty !== next.dirty || prev.canSubmit !== next.canSubmit) {
+      lastReportedRef.current = next;
+      onStateChange?.(next);
+    }
+  });
 
   useImperativeHandle(ref, () => ({ submit: handleSubmit }));
 
@@ -303,6 +341,14 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       contentInsetAdjustmentBehavior="automatic"
     >
       <Stack gap={16}>
+        {submitError ? (
+          <View
+            testID="event-form-submit-error"
+            style={[styles.submitErrorBanner, { borderColor: theme.colors.danger }]}
+          >
+            <Text style={[styles.submitErrorText, { color: theme.colors.danger }]}>{submitError}</Text>
+          </View>
+        ) : null}
         <View onLayout={(e) => onFieldLayout('title', e)}>
           <TextField
             testID="event-form-title"
@@ -315,6 +361,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           />
         </View>
 
+        <View onLayout={(e) => onFieldLayout('calendar', e)}>
         <Stack gap={8}>
           <Typography variant="body2" color="secondary">{t('event.calendar')}</Typography>
           {writableCalendars.length === 0 && (
@@ -341,6 +388,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
             <Typography variant="caption" color="secondary">{t('event.calendarLockedRecurring')}</Typography>
           )}
         </Stack>
+        </View>
 
         <Stack direction="horizontal" vAlign="center" hAlign="center">
           <Typography variant="body2" color="secondary">{t('event.allDay')}</Typography>
@@ -349,10 +397,34 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           </View>
         </Stack>
 
+        <View onLayout={(e) => onFieldLayout('dates', e)}>
         <Stack direction={twoColDates ? 'horizontal' : 'vertical'} gap={twoColDates ? 12 : 16}>
           {startBlock}
           {endBlock}
         </Stack>
+        {!allDay && dtend.getTime() > dtstart.getTime() && (
+          <View style={styles.durationRow}>
+            <View style={[styles.durationChip, { backgroundColor: theme.colors.chip }]}>
+              <Text style={[styles.durationChipText, { color: theme.colors.primary }]} testID="event-form-duration">
+                {formatEventDuration(dtend.getTime() - dtstart.getTime())}
+              </Text>
+            </View>
+            {QUICK_DURATIONS_MIN.map((mins) => (
+              <Pressable
+                key={mins}
+                testID={`event-form-duration-${mins}`}
+                accessibilityRole="button"
+                onPress={() => applyEnd(new Date(dtstart.getTime() + mins * 60000))}
+                style={styles.durationQuick}
+              >
+                <Text style={[styles.durationQuickText, { color: theme.colors.textSecondary }]}>
+                  {mins < 60 ? `${mins}min` : `${mins / 60}h`}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        </View>
 
         {Platform.OS === 'android' && androidStep !== null && (
           <DateTimePicker
@@ -442,6 +514,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           account={account}
           onInputLayout={(e) => onFieldLayout('attendee', e)}
           onInputFocus={() => scrollToField('attendee')}
+          onPendingTextChange={setPendingAttendeeText}
         />
 
         <TalkToggle
@@ -457,6 +530,13 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
 });
 
 const styles = StyleSheet.create({
+  durationRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 },
+  durationChip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
+  durationChipText: { fontSize: 13, fontWeight: '700' },
+  durationQuick: { paddingVertical: 4, paddingHorizontal: 2 },
+  durationQuickText: { fontSize: 13, fontWeight: '500' },
+  submitErrorBanner: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: 'rgba(211,47,47,0.07)' },
+  submitErrorText: { fontSize: 13, fontWeight: '600' },
   scroll: { flex: 1, padding: 20 },
   scrollContent: { paddingBottom: 40 },
   multiline: { height: 80, textAlignVertical: 'top' },

@@ -220,7 +220,11 @@
     "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet",
     "deleted": "Begivenhed slettet",
     "created": "Begivenhed oprettet",
-    "moved": "Begivenhed flyttet"
+    "moved": "Begivenhed flyttet",
+    "discardTitle": "Kassér ændringer?",
+    "discardMessage": "Dit input er ikke gemt. Hvis du forlader, går det tabt.",
+    "discardKeepEditing": "Fortsæt redigering",
+    "discardQuit": "Forlad uden at gemme"
   },
   "import": {
     "title": "Importér begivenhed",

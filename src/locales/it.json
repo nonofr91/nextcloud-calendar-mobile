@@ -220,7 +220,11 @@
     "statusCancelled": "Annullato",
     "deleted": "Evento eliminato",
     "created": "Evento creato",
-    "moved": "Evento spostato"
+    "moved": "Evento spostato",
+    "discardTitle": "Scartare le modifiche?",
+    "discardMessage": "I dati inseriti non sono stati salvati. Se esci, andranno persi.",
+    "discardKeepEditing": "Continua l'editing",
+    "discardQuit": "Esci senza salvare"
   },
   "import": {
     "title": "Import Event",

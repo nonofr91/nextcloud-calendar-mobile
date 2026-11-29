@@ -7,7 +7,7 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [x] Phase 0 — infra Penpot (#38), design Toast, email arbitrage Charles
 - [x] Batch A — Toast + undo — mergé (#39, `277c81e9`). Reste issue #40 → voir writeQueue
 - [x] Batch B — Synchro visible — mergé (#43, `774bfc43`). PTR quasi-inatteignable documenté ; drawer tappable = chemin principal
-- [ ] Batch C — Formulaire événement — **en cours, branche `fix/event-form-ux` créée**
+- [~] Batch C — Formulaire événement — PR #46 ouverte, validée émulateur. Findings review corrigés (bug 🔴 perte brouillon si échec save : mutations résolvent false, jamais throw — exiger ===true avant navigation ; raccourcis durée via applyEnd ; texte attendee en attente dans dirty ; insets footer ; flow maestro offline). Attente re-review puis merge.
 - [ ] Batch D — Aller à la date (titre tappable)
 - [ ] Batch E — Découvrabilité gestes (coach marks, poignées resize)
 - [ ] Batch F — États vides & skeletons (+ clignotement « Aucun événement » pendant synchro)
@@ -16,6 +16,15 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [ ] Batch I — Recherche (texte libre, clear recents)
 - [ ] Batch J — Détail événement (menu, occurrence/série)
 - [ ] Perf transverse — priorisation file watermelon (écritures user vs synchros ; 16,8s et 24s observés)
+
+## Batch C — DÉCISIONS DESIGN ACTÉES (mockups /tmp/batchc-mockups/, arbitrage utilisateur 2026-11-29)
+
+1. **CTA = Option A** : bouton « Enregistrer » sticky bas de formulaire (pouce-friendly), désactivé grisé tant que titre vide ; coche header SUPPRIMÉE (une seule sortie d'action)
+2. **Durée** : chip « 1 h 30 » sous champs début/fin + raccourcis 30m/1h/2h repositionnant la fin
+3. **Dialog abandon** : si dirty (comparaison initialValues) — intercepte bouton ‹ ET geste back Android (usePreventRemove / beforeRemove expo-router) ; « Continuer l'édition » primaire, « Quitter sans enregistrer » destructif en second
+4. **Erreur serveur** : bannière non-modale haut de formulaire, saisie conservée, réessai possible ; scroll auto vers 1er champ en erreur validation (scrollToField existe)
+
+Implémentation : durée d'abord (pur interne form), puis dirty+dialog, puis CTA (état titre à exposer depuis EventForm vers écrans parents via useImperativeHandle ou callback), puis bannière erreur. Écrans parents : app/event/new.tsx, app/event/edit/[uid].tsx.
 
 ## Batch C — scope analysé (EventForm.tsx lu)
 
@@ -122,4 +131,9 @@ Mesures instrumentées émulateur (516 events, protocole 20 flings) :
 ### État des PRs perf
 - #44 MERGÉE (diff full-sync, token-reset fix, InteractionManager defer, instrumentation)
 - #45 OUVERTE — buildAgendaSections natif (ce chantier)
+
+
+## Convention PR — objectifs recherchés
+
+Chaque PR (UX ou perf) doit ouvrir avec une section « Objectif recherché » : problème observé en usage réel, conséquence utilisateur, objectif du changement et critère de réussite mesurable — avant le résumé technique. Appliqué rétroactivement aux PR #39/#43/#44/#45/#46 (fork) et #450/#451 (upstream) le 2026-11-29.
 

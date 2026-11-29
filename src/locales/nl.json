@@ -220,7 +220,11 @@
     "statusCancelled": "Geannuleerd",
     "deleted": "Afspraak verwijderd",
     "created": "Afspraak aangemaakt",
-    "moved": "Afspraak verplaatst"
+    "moved": "Afspraak verplaatst",
+    "discardTitle": "Wijzigingen verwerpen?",
+    "discardMessage": "Je invoer is niet opgeslagen. Als je weggaat, gaat deze verloren.",
+    "discardKeepEditing": "Verder bewerken",
+    "discardQuit": "Verlaten zonder opslaan"
   },
   "import": {
     "title": "Afspraak importeren",

@@ -215,7 +215,11 @@
     "statusCancelled": "Anullat",
     "deleted": "Eveniment suprimit",
     "created": "Eveniment creat",
-    "moved": "Eveniment desplaçat"
+    "moved": "Eveniment desplaçat",
+    "discardTitle": "Abandonar las modificacions ?",
+    "discardMessage": "Vòstra entrada es pas estada enregistrada. Se quitatz, serà perduda.",
+    "discardKeepEditing": "Contunhar l'edicion",
+    "discardQuit": "Quitar sens enregistrar"
   },
   "import": {
     "title": "Importar un eveniment",

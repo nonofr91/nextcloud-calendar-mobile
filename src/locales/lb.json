@@ -220,7 +220,11 @@
     "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
     "deleted": "Evenement geläscht",
     "created": "Evenement erstallt",
-    "moved": "Evenement geréckelt"
+    "moved": "Evenement geréckelt",
+    "discardTitle": "Ännerungen verwerfen?",
+    "discardMessage": "Är Donnéeën goufen net gespäichert. Wann Dir fortgitt, ginn se verluer.",
+    "discardKeepEditing": "Weider editéieren",
+    "discardQuit": "Verloossen ouni ze späicheren"
   },
   "import": {
     "title": "Evenement importéieren",
