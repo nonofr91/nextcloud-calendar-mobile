@@ -591,4 +591,48 @@ describe('EventForm batch C — duration, dirty state, submit error', () => {
     rerender(<EventForm {...baseProps} submitError="Failed to create event" />);
     expect(getByTestId('event-form-submit-error')).toBeTruthy();
   });
+
+  it('keeps the shortcut duration when the start moves afterwards', () => {
+    const formRef = createRef<EventFormHandle>();
+    const onSubmit = jest.fn();
+    const { getByTestId, UNSAFE_getAllByType } = render(
+      <EventForm
+        ref={formRef}
+        {...baseProps}
+        onSubmit={onSubmit}
+        initialValues={{
+          summary: 'Seeded',
+          dtstart: new Date(2026, 5, 1, 14, 0, 0),
+          dtend: new Date(2026, 5, 1, 15, 0, 0),
+        }}
+      />,
+    );
+
+    fireEvent.press(getByTestId('event-form-duration-120'));
+    const startPicker = UNSAFE_getAllByType(DateTimePicker)[0];
+    act(() => {
+      (startPicker as unknown as { props: { onChange: (e: unknown, d?: Date) => void } })
+        .props.onChange({ type: 'set' }, new Date(2026, 5, 1, 16, 30, 0));
+    });
+
+    act(() => formRef.current!.submit());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dtstart: new Date(2026, 5, 1, 16, 30, 0),
+        dtend: new Date(2026, 5, 1, 18, 30, 0),
+      }),
+    );
+  });
+
+  it('reports dirty when attendee text is typed but never added', async () => {
+    const states: { dirty: boolean; canSubmit: boolean }[] = [];
+    const { getByTestId } = render(
+      <EventForm {...baseProps} onStateChange={(s) => states.push(s)} />,
+    );
+    await waitFor(() => expect(states.length).toBeGreaterThan(0));
+    expect(states[0].dirty).toBe(false);
+
+    fireEvent.changeText(getByTestId('event-form-attendee-input'), 'unadded@example.com');
+    await waitFor(() => expect(states.some((s) => s.dirty)).toBe(true));
+  });
 });
