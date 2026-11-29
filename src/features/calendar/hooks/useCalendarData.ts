@@ -37,11 +37,11 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
     const center = dayjs(agendaMonth);
     const current = agendaRangeRef.current;
     if (current) {
-      const marginMs = AGENDA_RECENTER_MARGIN_DAYS * 86400000;
-      const monthEndMs = center.endOf('month').valueOf();
+      const daysSinceStart = center.diff(dayjs(current.start), 'day');
+      const daysUntilEnd = dayjs(current.end).diff(center.endOf('month'), 'day');
       if (
-        agendaMonth >= current.start.getTime() + marginMs
-        && monthEndMs <= current.end.getTime() - marginMs
+        daysSinceStart >= AGENDA_RECENTER_MARGIN_DAYS
+        && daysUntilEnd >= AGENDA_RECENTER_MARGIN_DAYS
       ) {
         return current;
       }
