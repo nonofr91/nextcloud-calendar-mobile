@@ -16,6 +16,21 @@ jest.mock('@nozbe/watermelondb/adapters/sqlite', () => ({
   },
 }));
 
+jest.mock('react-native/Libraries/Interaction/InteractionManager', () => ({
+  __esModule: true,
+  default: {
+    runAfterInteractions: jest.fn((cb) => {
+      const task = { cancel: jest.fn() };
+      Promise.resolve().then(() => {
+        if (!task.cancel.mock.calls.length) cb();
+      });
+      return task;
+    }),
+    createInteractionHandle: jest.fn(() => 1),
+    clearInteractionHandle: jest.fn(),
+  },
+}));
+
 jest.mock('react-native-worklets', () => ({
   scheduleOnRN: (fn, ...args) => fn(...args),
 }));

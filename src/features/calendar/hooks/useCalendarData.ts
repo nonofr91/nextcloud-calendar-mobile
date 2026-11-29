@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { InteractionManager } from 'react-native';
 import dayjs from 'dayjs';
 
 import { syncVisibleRange } from '@/database/sync';
@@ -131,8 +132,17 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       return;
     }
     let active = true;
-    setSyncing(true);
-    (async () => {
+    let started = false;
+    const clearUserRefresh = () => {
+      if (userRefreshRef.current) {
+        userRefreshRef.current = false;
+        setUserRefreshing(false);
+      }
+    };
+    const runSync = async () => {
+      if (!active) return;
+      started = true;
+      setSyncing(true);
       try {
         const force = forceNextSyncRef.current;
         forceNextSyncRef.current = false;
@@ -155,15 +165,19 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       } finally {
         if (active) {
           setSyncing(false);
-          if (userRefreshRef.current) {
-            userRefreshRef.current = false;
-            setUserRefreshing(false);
-          }
+          clearUserRefresh();
         }
       }
-    })();
+    };
+    // Différer la synchro tant qu'une interaction (scroll, geste) est en cours :
+    // pendant le scroll le thread JS est saturé et chaque écriture est 30× plus lente.
+    const task = InteractionManager.runAfterInteractions(() => {
+      void runSync();
+    });
     return () => {
       active = false;
+      task.cancel();
+      if (!started) clearUserRefresh();
       setSyncing(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
