@@ -247,6 +247,25 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(batch).toHaveBeenCalledTimes(1);
   });
 
+  it('token reset retry: takes the full reconciliation path (stale rows dropped)', async () => {
+    mockSyncCollection
+      .mockResolvedValueOnce({ changed: [], deleted: [], newToken: undefined, reset: true })
+      .mockResolvedValueOnce({ changed: ['h1'], deleted: [], newToken: 't3', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const stale = makeRow('h-stale');
+    const row = tokenRow();
+    const { db, batch } = makeDb({ calendarRow: row, eventRows: [stale] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar);
+
+    expect(mockSyncCollection).toHaveBeenCalledTimes(2);
+    expect(mockFetchEvents).toHaveBeenCalled();
+    expect(mockFetchByHrefs).not.toHaveBeenCalled();
+    expect(stale.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(batch).toHaveBeenCalled();
+  });
+
   it('first sync reconcile: refreshes in-window rows and stores the new token', async () => {
     mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
     mockFetchEvents.mockResolvedValue([evt('h1'), evt('h2')]);

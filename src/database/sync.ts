@@ -540,10 +540,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
     );
+    let usedEmptyToken = forceFull;
     if (result.reset) {
         result = await syncCollection(account, calendar, '');
+        usedEmptyToken = true;
     }
-    const fullSync = result.reset || forceFull || !storedToken;
+    const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
         const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
