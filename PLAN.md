@@ -135,5 +135,5 @@ Mesures instrumentées émulateur (516 events, protocole 20 flings) :
 
 ## Convention PR — objectifs recherchés
 
-Chaque PR (UX ou perf) doit ouvrir avec une section « Objectif recherché » : problème observé en usage réel, conséquence utilisateur, objectif du changement et critère de réussite mesurable — avant le résumé technique. Appliqué rétroactivement aux PR #39/#43/#44/#45/#46 (fork) et #450/#451 (upstream) le 2026-11-29.
+Chaque PR (UX ou perf) doit ouvrir avec une section « Objectif recherché » : problème observé en usage réel, conséquence utilisateur, objectif du changement et critère de réussite mesurable — avant le résumé technique. Appliqué rétroactivement aux PR #39/#43/#44/#45/#46 (fork) et #450/#451 (upstream) le 2026-11-29. Pour les batches UX : captures émulateur postées en commentaire de PR pendant la validation, avant merge (branches docs/*-screenshots) — appris à la dure : attendre le chargement complet de l'app (poll uiautomator) avant tout tap, input text adb flaky sur champs RN.
 
