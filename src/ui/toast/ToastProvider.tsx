@@ -113,7 +113,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [clearTimer, reduceMotion, opacity, translateY],
   );
   const dismissRef = useRef(dismiss);
-  dismissRef.current = dismiss;
+  useEffect(() => {
+    dismissRef.current = dismiss;
+  }, [dismiss]);
+  // Point d'entrée stable pour les worklets : capturé une fois dans le
+  // gesture handler, il lit dismissRef sur le thread JS — dismissRef ne
+  // transite jamais par un worklet (sinon warning « modify key current »).
+  const dismissFromUi = useCallback(
+    (reason: ToastDismissReason) => dismissRef.current(reason),
+    [],
+  );
 
   const showToast = useCallback(
     (options: ToastOptions) => {
@@ -178,12 +187,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         })
         .onEnd((e) => {
           if (e.translationY > SWIPE_DISMISS_PX) {
-            runOnJS(dismissRef.current)('swipe');
+            runOnJS(dismissFromUi)('swipe');
           } else {
             dragY.value = withTiming(0, { duration: 120 });
           }
         }),
-    [dragY],
+    [dragY, dismissFromUi],
   );
 
   const animatedStyle = useAnimatedStyle(() => ({
