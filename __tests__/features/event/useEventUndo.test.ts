@@ -312,13 +312,19 @@ describe('useDeleteEvent — undo différé', () => {
     // Le design supporte deux suppressions scope 'this' sur des occurrences
     // différentes de la même série — les commits relisent le master frais
     // via enqueueForResource. La garde ne doit bloquer que le même occurrence.
-    const master = { ...event, isRecurring: true, uid: 'serie-1' };
-    const occA = { ...master, dtstart: new Date('2026-03-10T14:00:00Z') };
-    const occB = { ...master, dtstart: new Date('2026-03-11T14:00:00Z') };
-    let resolveRemoval: (rows: CalendarEvent[]) => void = () => undefined;
-    mockedRemove.mockImplementation(
-      () => new Promise<CalendarEvent[]>((resolve) => { resolveRemoval = resolve; }),
-    );
+    // Uids réalistes du parseur de récurrence : base_occ_<slot> — chaque
+    // occurrence a son propre uid, la clé de garde dépend du slot temporel.
+    const occA = { ...event, isRecurring: true, uid: 'serie-1_occ_20260310', dtstart: new Date('2026-03-10T14:00:00Z') };
+    const occB = { ...event, isRecurring: true, uid: 'serie-1_occ_20260311', dtstart: new Date('2026-03-11T14:00:00Z') };
+    // Mock conscient du prédicat : vérifie que chaque suppression cible la
+    // bonne row — sinon le test passerait même si les deux requêtes
+    // supprimaient la même occurrence.
+    const targetedUids: string[] = [];
+    mockedRemove.mockImplementation(async (_accountId, predicate) => {
+      const victims = [occA, occB].filter((e) => predicate(e));
+      for (const v of victims) targetedUids.push(v.uid);
+      return new Promise<CalendarEvent[]>(() => {});
+    });
     const { result } = renderHook(() => useDeleteEvent(account));
 
     let resA: boolean | undefined;
@@ -333,7 +339,8 @@ describe('useDeleteEvent — undo différé', () => {
     // Occurrence différente : autorisée malgré la première en vol.
     expect(resB).toBe(true);
     expect(mockedRemove).toHaveBeenCalledTimes(2);
-    void resolveRemoval;
+    // scope 'this' cible l'uid exact de l'occurrence — chacune la sienne.
+    expect(targetedUids).toEqual(['serie-1_occ_20260310', 'serie-1_occ_20260311']);
   });
 
   it('même occurrence deux fois → la seconde est bloquée (matrice de garde)', async () => {

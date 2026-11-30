@@ -523,8 +523,11 @@ export function useDeleteEvent(account: Account) {
         : `${seriesPrefix}|${occurrenceSlot(event).getTime()}`;
       let conflict = deletionsInFlight.has(guardKey);
       if (!conflict) {
+        // Préfixe délimité : sans le séparateur, la série « team-review »
+        // bloquerait « team » (startsWith naïf partageant un préfixe texte).
+        const prefixed = `${seriesPrefix}|`;
         for (const k of deletionsInFlight) {
-          if (!k.startsWith(seriesPrefix)) continue;
+          if (!k.startsWith(prefixed)) continue;
           if (k.endsWith('|*') || seriesWide) { conflict = true; break; }
         }
       }
