@@ -9,7 +9,7 @@ import { EVENT_OBSERVED_COLUMNS } from '@/database/observedColumns';
 import { observeAgendaEventsQuery, observeMonthWidgetEventsQuery } from '../core/readEvents';
 import { AGENDA_DAYS } from '../core/buildTimeline';
 import { liveActivity } from '../surfaces/liveActivity';
-import { registerWidgetBackgroundSync, unregisterWidgetBackgroundSync } from '../sync/backgroundSync';
+import { reconcileWidgetBackgroundSync, unregisterWidgetBackgroundSync } from '../sync/backgroundSync';
 import { syncWidget } from '../sync/syncWidget';
 
 const REFRESH_MS = 60_000;
@@ -26,7 +26,6 @@ export function useWidgetSync(): void {
   const weekStartsOn = useSettingsStore((s) => s.weekStartsOn);
   const backgroundSyncIntervalMinutes = useSettingsStore((s) => s.backgroundSyncIntervalMinutes);
   const prevAccountRef = useRef<string | null | undefined>(undefined);
-  const prevIntervalRef = useRef(backgroundSyncIntervalMinutes);
 
   useEffect(() => {
     if (activeAccountId) void syncWidget();
@@ -93,26 +92,11 @@ export function useWidgetSync(): void {
 
   // Task registration lives in its own effect: rerunning the account effect
   // above on every interval change would re-prompt the notification
-  // permission (Android 13+ re-asks users who only declined once).
-  // Re-registering a live periodic task resets its schedule, so only pay that
-  // cost when the user actually changed the interval — the register call
-  // itself skips when a task is already live.
+  // permission (Android 13+ re-asks users who only declined once). The
+  // serialized reconcile converges on the latest interval regardless of how
+  // many times it fires — no local change detection needed here.
   useEffect(() => {
     if (!activeAccountId) return;
-    const intervalChanged = prevIntervalRef.current !== backgroundSyncIntervalMinutes;
-    prevIntervalRef.current = backgroundSyncIntervalMinutes;
-    void (async () => {
-      if (intervalChanged) await unregisterWidgetBackgroundSync();
-      await registerWidgetBackgroundSync(backgroundSyncIntervalMinutes);
-      // Rapid successive changes start overlapping sequences whose register
-      // calls can complete out of order — and registration skips when a task
-      // is already live, so a stale interval can win and stick. Re-reading
-      // the store makes the last finisher converge on the current value.
-      const current = useSettingsStore.getState().backgroundSyncIntervalMinutes;
-      if (current !== backgroundSyncIntervalMinutes) {
-        await unregisterWidgetBackgroundSync();
-        await registerWidgetBackgroundSync(current);
-      }
-    })();
+    void reconcileWidgetBackgroundSync();
   }, [activeAccountId, backgroundSyncIntervalMinutes]);
 }

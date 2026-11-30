@@ -4,7 +4,7 @@ import { useWidgetSync } from '@/features/widget/hooks/useWidgetSync';
 import { useAccountStore } from '@/stores/accountStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { liveActivity } from '@/features/widget/surfaces/liveActivity';
-import { registerWidgetBackgroundSync, unregisterWidgetBackgroundSync } from '@/features/widget/sync/backgroundSync';
+import { reconcileWidgetBackgroundSync } from '@/features/widget/sync/backgroundSync';
 
 const mockObserve = { observeWithColumns: () => ({ subscribe: () => ({ unsubscribe: () => {} }) }) };
 
@@ -17,13 +17,12 @@ jest.mock('@/features/widget/surfaces/liveActivity', () => ({
 }));
 jest.mock('@/features/widget/sync/syncWidget', () => ({ syncWidget: jest.fn(async () => {}) }));
 jest.mock('@/features/widget/sync/backgroundSync', () => ({
-  registerWidgetBackgroundSync: jest.fn(async () => {}),
+  reconcileWidgetBackgroundSync: jest.fn(async () => {}),
   unregisterWidgetBackgroundSync: jest.fn(async () => {}),
 }));
 
 const mockRequestPermission = liveActivity.requestPermission as jest.Mock;
-const mockRegister = registerWidgetBackgroundSync as jest.Mock;
-const mockUnregister = unregisterWidgetBackgroundSync as jest.Mock;
+const mockReconcile = reconcileWidgetBackgroundSync as jest.Mock;
 
 async function flush() {
   await new Promise((r) => setTimeout(r, 0));
@@ -47,30 +46,16 @@ describe('useWidgetSync', () => {
     expect(mockRequestPermission).toHaveBeenCalledTimes(1);
   });
 
-  it('re-registers the task with the new interval only when it changed', async () => {
+  it('reconciles the background task on mount and on every interval change', async () => {
     const { rerender } = renderHook(() => useWidgetSync());
     await flush();
-    expect(mockUnregister).not.toHaveBeenCalled();
+    expect(mockReconcile).toHaveBeenCalledTimes(1);
 
     useSettingsStore.setState({ backgroundSyncIntervalMinutes: 60 });
     rerender({});
     await flush();
-    expect(mockUnregister).toHaveBeenCalledTimes(1);
-    expect(mockRegister).toHaveBeenCalledWith(60);
-  });
-
-  it('converges on the latest interval when overlapping registrations complete out of order', async () => {
-    const { rerender } = renderHook(() => useWidgetSync());
-    await flush();
-
-    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 30 });
-    rerender({});
-    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 60 });
-    rerender({});
-    await flush();
-    // Whatever the interleaving, a registration pass ends on the store value.
-    const lastCall = mockRegister.mock.calls[mockRegister.mock.calls.length - 1][0];
-    expect(useSettingsStore.getState().backgroundSyncIntervalMinutes).toBe(60);
-    expect(lastCall).toBe(60);
+    expect(mockReconcile).toHaveBeenCalledTimes(2);
+    // Convergence itself is proven against a stateful fake scheduler in
+    // backgroundSync.test.ts — here we only assert the hook delegates.
   });
 });

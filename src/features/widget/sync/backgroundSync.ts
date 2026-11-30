@@ -50,19 +50,47 @@ TaskManager.defineTask(WIDGET_BACKGROUND_TASK, async () => {
   }
 });
 
-export async function registerWidgetBackgroundSync(
-  minimumIntervalMinutes: number = DEFAULT_INTERVAL_MINUTES,
-): Promise<void> {
+// All registration work funnels through a single serialized chain. Overlapping
+// async sequences can otherwise complete out of order — and a register call
+// skips when a task is already live, so a stale interval could win and stick
+// (post-merge review on #55). Each queued job reads the store target at
+// execution time, so the final job always converges on the latest choice.
+let registrationChain: Promise<void> = Promise.resolve();
+let lastAppliedMinutes: number | null = null;
+
+async function applyRegistration(): Promise<void> {
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (status === BackgroundTask.BackgroundTaskStatus.Restricted) return;
-    if (await TaskManager.isTaskRegisteredAsync(WIDGET_BACKGROUND_TASK)) return;
+    const target = useSettingsStore.getState().backgroundSyncIntervalMinutes ?? DEFAULT_INTERVAL_MINUTES;
+    const registered = await TaskManager.isTaskRegisteredAsync(WIDGET_BACKGROUND_TASK);
+    if (registered && (lastAppliedMinutes === null || lastAppliedMinutes === target)) {
+      // Already correct — or, after a process restart, a live task whose
+      // interval we cannot query: trust it rather than reset its schedule on
+      // every app open. The only way it could be stale is a process death
+      // mid-repair, which the next user change heals.
+      return;
+    }
+    if (registered) {
+      await BackgroundTask.unregisterTaskAsync(WIDGET_BACKGROUND_TASK);
+    }
     await BackgroundTask.registerTaskAsync(WIDGET_BACKGROUND_TASK, {
-      minimumInterval: minimumIntervalMinutes,
+      minimumInterval: target,
     });
+    lastAppliedMinutes = target;
   } catch (error) {
     if (__DEV__) console.warn('[widget] background sync registration failed', error);
   }
+}
+
+export function reconcileWidgetBackgroundSync(): Promise<void> {
+  registrationChain = registrationChain.then(applyRegistration);
+  return registrationChain;
+}
+
+/** Test-only: module state is process-global, specs must not leak it. */
+export function resetWidgetBackgroundSyncRegistrationState(): void {
+  lastAppliedMinutes = null;
 }
 
 export async function unregisterWidgetBackgroundSync(): Promise<void> {
