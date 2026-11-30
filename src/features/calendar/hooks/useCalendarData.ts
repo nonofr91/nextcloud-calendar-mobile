@@ -66,6 +66,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const setSynced = useSyncStatusStore((s) => s.setSynced);
   const setSyncFailed = useSyncStatusStore((s) => s.setSyncFailed);
   const refreshNonce = useSyncStatusStore((s) => s.refreshNonce);
+  const autoSyncNonce = useSyncStatusStore((s) => s.autoSyncNonce);
   const forceNextSyncRef = useRef(false);
   const [userRefreshing, setUserRefreshing] = useState(false);
   const userRefreshRef = useRef(false);
@@ -196,7 +197,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       setSyncing(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAccount?.id, activeAccount?.appPassword, calendars, start.getTime(), end.getTime(), retryNonce, refreshNonce]);
+  }, [activeAccount?.id, activeAccount?.appPassword, calendars, start.getTime(), end.getTime(), retryNonce, refreshNonce, autoSyncNonce]);
 
   const prepare = useMemo(() => {
     const nonEditableCalendarIds = new Set(

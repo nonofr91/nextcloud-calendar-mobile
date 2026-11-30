@@ -312,7 +312,9 @@
       "name": "Nextcloud Agenda",
       "description": "Een open-source mobiele agenda-app voor Nextcloud.",
       "github": "Bekijken op GitHub",
-      "reportBug": "Een bug melden"
+      "reportBug": "Een bug melden",
+      "copyDiagnostics": "Diagnostische gegevens kopiëren",
+      "diagnosticsCopied": "Gekopieerd"
     },
     "notifications": {
       "title": "Meldingen",
@@ -416,7 +418,20 @@
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
     },
-    "tasks": "Taken"
+    "tasks": "Taken",
+    "sync": {
+      "title": "Synchronisatie",
+      "statusTitle": "Status",
+      "neverSynced": "Nog niet gesynchroniseerd",
+      "syncNow": "Nu synchroniseren",
+      "autoRefreshTitle": "Automatisch vernieuwen",
+      "autoRefreshDescription": "Hoe vaak evenementen worden bijgewerkt terwijl de app open is.",
+      "backgroundTitle": "Achtergrondsynchronisatie",
+      "backgroundDescription": "Minimale frequentie die aan het systeem wordt gevraagd; het systeem bepaalt het exacte moment. Voorziet de widget en meldingen.",
+      "intervalNever": "Nooit",
+      "intervalMinutes": "{{count}} min",
+      "intervalHours": "{{count}} u"
+    }
   },
   "widget": {
     "liveRemaining": "nog {{duration}}",

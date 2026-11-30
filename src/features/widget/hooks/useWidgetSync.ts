@@ -24,7 +24,9 @@ export function useWidgetSync(): void {
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const language = useSettingsStore((s) => s.language);
   const weekStartsOn = useSettingsStore((s) => s.weekStartsOn);
+  const backgroundSyncIntervalMinutes = useSettingsStore((s) => s.backgroundSyncIntervalMinutes);
   const prevAccountRef = useRef<string | null | undefined>(undefined);
+  const prevIntervalRef = useRef(backgroundSyncIntervalMinutes);
 
   useEffect(() => {
     if (activeAccountId) void syncWidget();
@@ -59,7 +61,15 @@ export function useWidgetSync(): void {
       } catch {
       }
     })();
-    void registerWidgetBackgroundSync();
+    // Re-registering a live periodic task resets its schedule, so only pay that
+    // cost when the user actually changed the interval — the register call
+    // itself skips when a task is already live.
+    const intervalChanged = prevIntervalRef.current !== backgroundSyncIntervalMinutes;
+    prevIntervalRef.current = backgroundSyncIntervalMinutes;
+    void (async () => {
+      if (intervalChanged) await unregisterWidgetBackgroundSync();
+      await registerWidgetBackgroundSync(backgroundSyncIntervalMinutes);
+    })();
 
     const sub = observeAgendaEventsQuery(activeAccountId, AGENDA_DAYS)
       .observeWithColumns(EVENT_OBSERVED_COLUMNS)
@@ -88,5 +98,5 @@ export function useWidgetSync(): void {
       clearInterval(tick);
       appSub.remove();
     };
-  }, [activeAccountId]);
+  }, [activeAccountId, backgroundSyncIntervalMinutes]);
 }

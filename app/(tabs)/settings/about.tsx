@@ -1,10 +1,17 @@
+import { useState } from 'react';
 import { Image, Linking } from 'react-native';
 import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Bug } from 'lucide-react-native';
+import { Bug, Copy, Check } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
+import { buildBugReportUrl, buildDiagnostics } from '@/features/settings/utils/bugReport';
+import { useAccounts } from '@/hooks/useAccounts';
+import { useAccountStore } from '@/stores/accountStore';
+import { useSettingsStore } from '@/stores/settingsStore';
+import { useSyncStatusStore } from '@/services/shared/syncStatusStore';
 import { Button, Icon, Stack, Typography } from '@/ui/components';
 
 const GITHUB_URL = 'https://github.com/SoluceTechnologies/nextcloud-calendar-mobile';
@@ -15,6 +22,33 @@ const cardOuter = { marginHorizontal: 16, marginBottom: 12 };
 export default function AboutScreen() {
   const { t } = useTranslation();
   const appVersion = Constants.expoConfig?.version ?? '—';
+  const accounts = useAccounts();
+  const capabilities = useAccountStore((s) => s.capabilities);
+  const language = useSettingsStore((s) => s.language);
+  const foregroundSyncIntervalMinutes = useSettingsStore((s) => s.foregroundSyncIntervalMinutes);
+  const backgroundSyncIntervalMinutes = useSettingsStore((s) => s.backgroundSyncIntervalMinutes);
+  const lastSyncAt = useSyncStatusStore((s) => s.lastSyncAt);
+  const [copied, setCopied] = useState(false);
+
+  const diagnostics = () =>
+    buildDiagnostics({
+      accountCount: accounts.length,
+      capabilities,
+      lastSyncAt,
+      language,
+      foregroundSyncIntervalMinutes,
+      backgroundSyncIntervalMinutes,
+    });
+
+  const handleReportBug = () => {
+    void Linking.openURL(buildBugReportUrl(ISSUES_URL, diagnostics()));
+  };
+
+  const handleCopyDiagnostics = async () => {
+    await Clipboard.setStringAsync(diagnostics());
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <SettingsPage title={t('settings.about.title')}>
@@ -44,7 +78,16 @@ export default function AboutScreen() {
           color="text"
           title={t('settings.about.reportBug')}
           icon={<Icon size={18}><Bug /></Icon>}
-          onPress={() => Linking.openURL(ISSUES_URL)}
+          testID="about-report-bug"
+          onPress={handleReportBug}
+        />
+        <Button
+          variant="secondary"
+          color="text"
+          title={copied ? t('settings.about.diagnosticsCopied') : t('settings.about.copyDiagnostics')}
+          icon={<Icon size={18}>{copied ? <Check /> : <Copy />}</Icon>}
+          testID="about-copy-diagnostics"
+          onPress={() => void handleCopyDiagnostics()}
         />
       </Stack>
     </SettingsPage>

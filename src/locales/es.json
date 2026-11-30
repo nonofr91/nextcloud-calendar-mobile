@@ -312,7 +312,9 @@
       "name": "Nextcloud Calendar",
       "description": "Una aplicación de calendario móvil de código abierto para Nextcloud.",
       "github": "Ver en GitHub",
-      "reportBug": "Informar de un error"
+      "reportBug": "Informar de un error",
+      "copyDiagnostics": "Copiar diagnósticos",
+      "diagnosticsCopied": "Copiado"
     },
     "notifications": {
       "title": "Notificaciones",
@@ -416,7 +418,20 @@
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
     },
-    "tasks": "Tareas"
+    "tasks": "Tareas",
+    "sync": {
+      "title": "Sincronización",
+      "statusTitle": "Estado",
+      "neverSynced": "Aún no sincronizado",
+      "syncNow": "Sincronizar ahora",
+      "autoRefreshTitle": "Actualización automática",
+      "autoRefreshDescription": "Frecuencia de actualización de eventos mientras la aplicación está abierta.",
+      "backgroundTitle": "Sincronización en segundo plano",
+      "backgroundDescription": "Frecuencia mínima solicitada al sistema, que decide el momento exacto. Alimenta el widget y las notificaciones.",
+      "intervalNever": "Nunca",
+      "intervalMinutes": "{{count}} min",
+      "intervalHours": "{{count}} h"
+    }
   },
   "widget": {
     "liveRemaining": "quedan {{duration}}",

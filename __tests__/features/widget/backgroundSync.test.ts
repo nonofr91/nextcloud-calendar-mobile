@@ -41,7 +41,9 @@ jest.mock('expo-background-task', () => ({
   unregisterTaskAsync: jest.fn(async () => {}),
 }));
 
-import { runBackgroundWidgetSync } from '@/features/widget/sync/backgroundSync';
+import { runBackgroundWidgetSync, registerWidgetBackgroundSync } from '@/features/widget/sync/backgroundSync';
+import * as BackgroundTask from 'expo-background-task';
+import * as TaskManager from 'expo-task-manager';
 
 describe('runBackgroundWidgetSync', () => {
   beforeEach(() => {
@@ -67,5 +69,36 @@ describe('runBackgroundWidgetSync', () => {
     expect(mockSyncCalendars).toHaveBeenCalledTimes(1);
     expect(mockSyncWidget).toHaveBeenCalledTimes(1);
     expect(mockScheduleEventAlerts).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('registerWidgetBackgroundSync', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('registers with the requested minimum interval in minutes', async () => {
+    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockResolvedValue(false);
+    await registerWidgetBackgroundSync(60);
+    expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith(
+      'widget-agenda-refresh',
+      { minimumInterval: 60 },
+    );
+  });
+
+  it('defaults to 15 minutes', async () => {
+    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockResolvedValue(false);
+    await registerWidgetBackgroundSync();
+    expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith(
+      'widget-agenda-refresh',
+      { minimumInterval: 15 },
+    );
+  });
+
+  it('skips registration when the task is already live (no schedule reset)', async () => {
+    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockResolvedValue(true);
+    await registerWidgetBackgroundSync(30);
+    expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
   });
 });

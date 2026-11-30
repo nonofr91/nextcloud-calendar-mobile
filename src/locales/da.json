@@ -312,7 +312,9 @@
       "name": "Nextcloud Calendar",
       "description": "En kalenderapp med åben kildekode til Nextcloud på mobilen.",
       "github": "Se på GitHub",
-      "reportBug": "Rapportér en fejl"
+      "reportBug": "Rapportér en fejl",
+      "copyDiagnostics": "Kopiér diagnostik",
+      "diagnosticsCopied": "Kopieret"
     },
     "notifications": {
       "title": "Notifikationer",
@@ -416,7 +418,20 @@
       "openInBrowser": "Browser",
       "askEachTime": "Spørg hver gang"
     },
-    "tasks": "Opgaver"
+    "tasks": "Opgaver",
+    "sync": {
+      "title": "Synkronisering",
+      "statusTitle": "Status",
+      "neverSynced": "Endnu ikke synkroniseret",
+      "syncNow": "Synkroniser nu",
+      "autoRefreshTitle": "Automatisk opdatering",
+      "autoRefreshDescription": "Hvor ofte begivenheder opdateres, mens appen er åben.",
+      "backgroundTitle": "Baggrundssynkronisering",
+      "backgroundDescription": "Minimumsfrekvens anmodet fra systemet, som bestemmer det nøjagtige tidspunkt. Forsyner widget og notifikationer.",
+      "intervalNever": "Aldrig",
+      "intervalMinutes": "{{count}} min",
+      "intervalHours": "{{count}} t"
+    }
   },
   "widget": {
     "liveRemaining": "{{duration}} tilbage",

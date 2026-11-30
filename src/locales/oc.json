@@ -307,7 +307,9 @@
       "name": "Nextcloud Calendar",
       "description": "Una aplicacion mobila de calendari de còdi font liure per Nextcloud.",
       "github": "Veire sus GitHub",
-      "reportBug": "Senhalar un bug"
+      "reportBug": "Senhalar un bug",
+      "copyDiagnostics": "Copiar las informacions de diagnostic",
+      "diagnosticsCopied": "Copiat"
     },
     "notifications": {
       "title": "Notificacions",
@@ -403,7 +405,20 @@
       "defaultCalendarAuto": "Automatic"
     },
     "accountActive": "Actiu",
-    "tasks": "Tasques"
+    "tasks": "Tasques",
+    "sync": {
+      "title": "Sincronizacion",
+      "statusTitle": "Estat",
+      "neverSynced": "Pas encara sincronizat",
+      "syncNow": "Sincronizar ara",
+      "autoRefreshTitle": "Actualizacion automatica",
+      "autoRefreshDescription": "Frequéncia de mesa a jorn dels eveniments mentres que l'aplicacion es dubèrta.",
+      "backgroundTitle": "Sincronizacion en rèireplan",
+      "backgroundDescription": "Frequéncia minimala demandada al sistèma, que decidís del moment exacte. Alimenta lo widget e las notificacions.",
+      "intervalNever": "Jamai",
+      "intervalMinutes": "{{count}} min",
+      "intervalHours": "{{count}} h"
+    }
   },
   "widget": {
     "liveRemaining": "Demòra {{duration}}",

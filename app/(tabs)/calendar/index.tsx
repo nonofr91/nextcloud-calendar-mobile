@@ -17,6 +17,7 @@ import { createNavigationGuard } from '@/utils/navigationGuard';
 import type { CalendarEvent, RecurrenceEditScope } from '@/types';
 import { useCalendarNavigation } from '@/features/calendar/hooks/useCalendarNavigation';
 import { useCalendarData } from '@/features/calendar/hooks/useCalendarData';
+import { useForegroundAutoSync } from '@/features/calendar/hooks/useForegroundAutoSync';
 import { SyncErrorBanner } from '@/features/calendar/components/SyncErrorBanner';
 import { AuthLostBanner } from '@/features/calendar/components/AuthLostBanner';
 import { useCalendarDrawer } from '@/features/calendar/hooks/useCalendarDrawer';
@@ -94,6 +95,7 @@ export default function CalendarScreen() {
   const {
     activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, userRefreshing, eventsUncertain, retrySync,
   } = useCalendarData(fetchDate, viewMode === 'schedule');
+  useForegroundAutoSync();
   const insets = useSafeAreaInsets();
   const drawer = useCalendarDrawer();
 
