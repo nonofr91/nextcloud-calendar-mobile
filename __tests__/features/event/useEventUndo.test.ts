@@ -379,6 +379,28 @@ describe('useDeleteEvent — undo différé', () => {
     expect(mockedRemove).toHaveBeenCalledTimes(1);
   });
 
+  it('séries à ids superposés : suppression de « team-review » ne bloque pas « team »', async () => {
+    // Régression round 4 — le startsWith naïf partageait un préfixe texte.
+    const teamReview = { ...event, uid: 'team-review', summary: 'Team review' };
+    const team = { ...event, uid: 'team', summary: 'Team' };
+    const victims: string[] = [];
+    mockedRemove.mockImplementation(async (_accountId, predicate) => {
+      for (const e of [teamReview, team]) if (predicate(e)) victims.push(e.uid);
+      return new Promise<CalendarEvent[]>(() => {});
+    });
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event: teamReview, scope: 'all' });
+    });
+    let resTeam: boolean | undefined;
+    await act(async () => {
+      resTeam = await result.current.mutateAsync({ event: team, scope: 'all' });
+    });
+    expect(resTeam).toBe(true);
+    expect(victims).toContain('team');
+  });
+
   it('échec de l\'écriture locale → toast erreur affiché, undo no-op sans crash', async () => {
     mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
     const { result } = renderHook(() => useDeleteEvent(account));
