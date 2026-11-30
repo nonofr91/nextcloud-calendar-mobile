@@ -9,7 +9,7 @@ import { EVENT_OBSERVED_COLUMNS } from '@/database/observedColumns';
 import { observeAgendaEventsQuery, observeMonthWidgetEventsQuery } from '../core/readEvents';
 import { AGENDA_DAYS } from '../core/buildTimeline';
 import { liveActivity } from '../surfaces/liveActivity';
-import { reconcileWidgetBackgroundSync, unregisterWidgetBackgroundSync } from '../sync/backgroundSync';
+import { reconcileWidgetBackgroundSync } from '../sync/backgroundSync';
 import { syncWidget } from '../sync/syncWidget';
 
 const REFRESH_MS = 60_000;
@@ -48,7 +48,9 @@ export function useWidgetSync(): void {
 
     if (!activeAccountId) {
       if (accountChanged) void liveActivity.clear().catch(() => undefined);
-      void unregisterWidgetBackgroundSync();
+      // No direct unregister here: every scheduler mutation must funnel
+      // through the serialized chain (below), or a queued registration could
+      // land after the cleanup and leave a task live with no account.
       return;
     }
 
@@ -96,7 +98,6 @@ export function useWidgetSync(): void {
   // serialized reconcile converges on the latest interval regardless of how
   // many times it fires — no local change detection needed here.
   useEffect(() => {
-    if (!activeAccountId) return;
     void reconcileWidgetBackgroundSync();
   }, [activeAccountId, backgroundSyncIntervalMinutes]);
 }

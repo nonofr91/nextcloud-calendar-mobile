@@ -7,6 +7,7 @@ import { getActiveAccountId, loadAccounts } from '@/services/nextcloud/auth';
 import { pushPinsToNative } from '@/services/shared/certPins';
 
 import {useSettingsStore} from '@/stores/settingsStore';
+import { useAccountStore } from '@/stores/accountStore';
 import i18n from '@/utils/i18n';
 
 import { syncWidget } from './syncWidget';
@@ -50,34 +51,48 @@ TaskManager.defineTask(WIDGET_BACKGROUND_TASK, async () => {
   }
 });
 
-// All registration work funnels through a single serialized chain. Overlapping
+// All scheduler mutations funnel through a single serialized chain. Overlapping
 // async sequences can otherwise complete out of order — and a register call
 // skips when a task is already live, so a stale interval could win and stick
 // (post-merge review on #55). Each queued job reads the store target at
 // execution time, so the final job always converges on the latest choice.
+//
+// Expo persists the registration options atomically with the native
+// registration (SharedPreferences on Android, the EXTaskService registry on
+// iOS) — they survive process death mid-sequence, unlike any JS-side copy, so
+// `getTaskOptionsAsync` is the source of truth for drift detection. A live
+// task whose interval already matches is NEVER touched: an unnecessary
+// unregister+register cycle is not just noise — on iOS the asynchronous
+// cancellation can land after the replacement submission and kill it, leaving
+// background sync stopped (review round 4 on #57).
 let registrationChain: Promise<void> = Promise.resolve();
-let lastAppliedMinutes: number | null = null;
 
 async function applyRegistration(): Promise<void> {
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (status === BackgroundTask.BackgroundTaskStatus.Restricted) return;
     const target = useSettingsStore.getState().backgroundSyncIntervalMinutes ?? DEFAULT_INTERVAL_MINUTES;
+    const hasAccount = useAccountStore.getState().activeAccountId != null;
     const registered = await TaskManager.isTaskRegisteredAsync(WIDGET_BACKGROUND_TASK);
-    if (registered && (lastAppliedMinutes === null || lastAppliedMinutes === target)) {
-      // Already correct — or, after a process restart, a live task whose
-      // interval we cannot query: trust it rather than reset its schedule on
-      // every app open. The only way it could be stale is a process death
-      // mid-repair, which the next user change heals.
+
+    if (!hasAccount) {
+      // Last account removed — the task must not fire without data to sync.
+      if (registered) {
+        await BackgroundTask.unregisterTaskAsync(WIDGET_BACKGROUND_TASK);
+      }
       return;
     }
+
     if (registered) {
+      const options = await TaskManager.getTaskOptionsAsync<{ minimumInterval?: number }>(
+        WIDGET_BACKGROUND_TASK
+      );
+      if (Number(options?.minimumInterval) === target) return;
       await BackgroundTask.unregisterTaskAsync(WIDGET_BACKGROUND_TASK);
     }
     await BackgroundTask.registerTaskAsync(WIDGET_BACKGROUND_TASK, {
       minimumInterval: target,
     });
-    lastAppliedMinutes = target;
   } catch (error) {
     if (__DEV__) console.warn('[widget] background sync registration failed', error);
   }
@@ -88,16 +103,3 @@ export function reconcileWidgetBackgroundSync(): Promise<void> {
   return registrationChain;
 }
 
-/** Test-only: module state is process-global, specs must not leak it. */
-export function resetWidgetBackgroundSyncRegistrationState(): void {
-  lastAppliedMinutes = null;
-}
-
-export async function unregisterWidgetBackgroundSync(): Promise<void> {
-  try {
-    if (await TaskManager.isTaskRegisteredAsync(WIDGET_BACKGROUND_TASK)) {
-      await BackgroundTask.unregisterTaskAsync(WIDGET_BACKGROUND_TASK);
-    }
-  } catch {
-  }
-}
