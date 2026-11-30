@@ -1,18 +1,18 @@
-const mockShareAsync = jest.fn(async () => {});
+const mockShareAsync = jest.fn(async (_uri: string, _opts: { mimeType?: string }) => {});
 const mockIsAvailable = jest.fn(async () => true);
-const mockWrite = jest.fn(async () => {});
-const mockMkdir = jest.fn(async () => {});
+const mockWrite = jest.fn(async (_uri: string, _data: string) => {});
+const mockMkdir = jest.fn(async (_uri: string, _opts: { intermediates?: boolean }) => {});
 const mockFetchIcs = jest.fn(async () => 'BEGIN:VCALENDAR\nEND:VCALENDAR');
 
 jest.mock('expo-sharing', () => ({
   isAvailableAsync: () => mockIsAvailable(),
-  shareAsync: (...args: unknown[]) => mockShareAsync(...args),
+  shareAsync: (uri: string, opts: object) => mockShareAsync(uri, opts),
 }));
 
 jest.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
-  makeDirectoryAsync: (...args: unknown[]) => mockMkdir(...args),
-  writeAsStringAsync: (...args: unknown[]) => mockWrite(...args),
+  makeDirectoryAsync: (uri: string, opts: object) => mockMkdir(uri, opts),
+  writeAsStringAsync: (uri: string, data: string) => mockWrite(uri, data),
 }));
 
 jest.mock('@/services/nextcloud/caldav', () => ({
