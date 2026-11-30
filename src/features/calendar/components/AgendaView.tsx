@@ -179,6 +179,10 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
   const theme = useTheme();
   const listRef = useRef<FlatList<Row>>(null);
   const todayKey = dayjs().format('YYYY-MM-DD');
+  // Fenêtre de rows centrée sur anchorKey : aujourd'hui au départ, ré-ancrée sur
+  // la cible quand un saut (go-to-date) sort de la fenêtre chargée.
+  const [anchorKey, setAnchorKey] = useState(todayKey);
+  const anchorKeyRef = useRef(anchorKey);
   const [rangeDays, setRangeDays] = useState({
     past: AGENDA_INITIAL_PAST_DAYS,
     future: AGENDA_INITIAL_FUTURE_DAYS,
@@ -188,11 +192,11 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
 
   const { rows, stickyIndices, offsets, todayIndex } = useMemo(() => {
     const t0 = performance.now();
-    const today = dayjs();
+    const anchor = dayjs(anchorKey);
     const sections = buildAgendaSections(
       events,
-      today.subtract(rangeDays.past, 'day').toDate(),
-      today.add(rangeDays.future, 'day').toDate(),
+      anchor.subtract(rangeDays.past, 'day').toDate(),
+      anchor.add(rangeDays.future, 'day').toDate(),
     );
     const t1 = performance.now();
     const out: Row[] = [];
@@ -212,7 +216,7 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
         out.push({ type: 'item', key: s.key, date: s.date, event: e });
       }
       if (eventsUncertain && s.data.length === 0) {
-        const daysFromToday = Math.abs(dayjs(s.date).diff(today, 'day'));
+        const daysFromToday = Math.abs(dayjs(s.date).diff(dayjs(), 'day'));
         const skelCount = daysFromToday <= 3 ? 2 : daysFromToday <= 7 ? 1 : 0;
         for (let i = 0; i < skelCount; i += 1) {
           offs.push(y);
@@ -228,7 +232,7 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
       + ` events=${events.length} rows=${out.length}`,
     );
     return { rows: out, stickyIndices: sticky, offsets: offs, todayIndex: todayIdx };
-  }, [events, todayKey, rangeDays]);
+  }, [events, todayKey, rangeDays, anchorKey]);
 
   const getItemLayout = useCallback((data: ArrayLike<Row> | null | undefined, index: number) => ({
     length: data?.[index]?.type === 'header' ? HEADER_HEIGHT : EVENT_ROW_HEIGHT,
@@ -289,7 +293,8 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
     if (!pending || userScrollingRef.current) return;
     const headerOffset = offsetForKey(pending.key);
     if (headerOffset == null) {
-      pendingJumpRef.current = null;
+      // Clé absente des rows : transitoire quand un saut ré-ancre la fenêtre —
+      // scheduleJumpCheck réessaiera jusqu'à expiration du délai de vérification.
       return;
     }
     const target = headerOffset + pending.delta;
@@ -372,25 +377,37 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
   todayKeyRef.current = todayKey;
   const lastJumpAtRef = useRef(0);
 
+  const jumpToKey = useCallback((key: string) => {
+    const now = Date.now();
+    lastJumpAtRef.current = now;
+    userScrollingRef.current = false;
+    // Ré-ancrage : si la cible sort de la fenêtre chargée, on re-centre la fenêtre
+    // sur elle (sinon la clé n'existera jamais dans les rows et le saut échoue).
+    const anchor = dayjs(anchorKeyRef.current);
+    const target = dayjs(key);
+    const inWindow = target.isAfter(anchor.subtract(rangeDaysRef.current.past, 'day').subtract(1, 'day'))
+      && target.isBefore(anchor.add(rangeDaysRef.current.future, 'day').add(1, 'day'));
+    if (!inWindow) {
+      const initial = { past: AGENDA_INITIAL_PAST_DAYS, future: AGENDA_INITIAL_FUTURE_DAYS };
+      anchorKeyRef.current = key;
+      rangeDaysRef.current = initial;
+      extensionPendingRef.current = { past: false, future: false };
+      setRangeDays(initial);
+      setAnchorKey(key);
+    }
+    pendingJumpRef.current = { key, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
+    issuePendingJump();
+    scheduleJumpCheck();
+  }, [issuePendingJump, scheduleJumpCheck]);
+
   useImperativeHandle(ref, () => ({
     scrollToToday: () => {
       const now = Date.now();
       if (now - lastJumpAtRef.current < TODAY_JUMP_GUARD_MS) return;
-      lastJumpAtRef.current = now;
-      userScrollingRef.current = false;
-      pendingJumpRef.current = { key: todayKeyRef.current, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
-      issuePendingJump();
-      scheduleJumpCheck();
+      jumpToKey(todayKeyRef.current);
     },
-    scrollToDate: (key: string) => {
-      const now = Date.now();
-      lastJumpAtRef.current = now;
-      userScrollingRef.current = false;
-      pendingJumpRef.current = { key, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
-      issuePendingJump();
-      scheduleJumpCheck();
-    },
-  }), [issuePendingJump, scheduleJumpCheck]);
+    scrollToDate: jumpToKey,
+  }), [jumpToKey]);
 
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 });
   const onVisibleRef = useRef(onVisibleDateChange);
