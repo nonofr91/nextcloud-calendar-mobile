@@ -13,6 +13,7 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [x] Batch F — États vides & skeletons — MERGÉ (#49) : eventsUncertain, squelettes, ré-ancrage saut agenda
 - [x] Batch G — Accessibilité réelle — MERGÉ (#50) : labels/roles/hints événements, 75 content-desc émulateur ; suivi : actions non-gestuelles drag/resize
 - [ ] Batch H — Réglages synchro + bug report enrichi
+  - RECON (session précédente) : écrans réglages dans app/(tabs)/settings/ — about.tsx (accueil naturel du bug report), calendar.tsx (accueil naturel des réglages synchro) ; composants src/features/settings/components/ (SettingsPage, SettingsLink, Item) ; PAS de réglage fréquence synchro existant (à créer) ; aucun bugreport existant. Design-first Penpot requis par AGENTS.md pour toute UI nouvelle.
 - [ ] Batch I — Recherche (texte libre, clear recents)
 - [ ] Batch J — Détail événement (menu, occurrence/série)
 - [ ] Perf transverse — priorisation file watermelon (écritures user vs synchros ; 16,8s et 24s observés)
