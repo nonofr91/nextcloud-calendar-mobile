@@ -63,12 +63,12 @@ export function useEventsForRange(accountId: string, start: Date, end: Date, ref
       Q.where('end', Q.gte(start.getTime())),
     );
     const t0 = performance.now();
-    console.log(`[eventsLogged] subscribe start=${start.toISOString().slice(0, 10)} end=${end.toISOString().slice(0, 10)}`);
+    if (__DEV__) console.log(`[eventsLogged] subscribe start=${start.toISOString().slice(0, 10)} end=${end.toISOString().slice(0, 10)}`);
     const subscription = query.observeWithColumns(EVENT_OBSERVED_COLUMNS).subscribe((rows) => {
       const t1 = performance.now();
       const fingerprint = eventsFingerprint(rows);
       const t2 = performance.now();
-      console.log(`[eventsLogged] emit rows=${rows.length} fingerprint=${(t2 - t1).toFixed(1)}ms sinceSubscribe=${(t1 - t0).toFixed(0)}ms`);
+      if (__DEV__) console.log(`[eventsLogged] emit rows=${rows.length} fingerprint=${(t2 - t1).toFixed(1)}ms sinceSubscribe=${(t1 - t0).toFixed(0)}ms`);
       if (fingerprint === fingerprintRef.current) {
         return;
       }
