@@ -197,6 +197,69 @@ describe('useDeleteEvent — undo différé', () => {
 
     expect(mockedDeleteEvent).toHaveBeenCalledWith(account, event.href);
   });
+
+  it('toast affiché pendant que l\'écriture locale est encore en file (perf — découplage feedback/durabilité)', async () => {
+    // Écriture locale bloquée : simule la congestion de la file watermelon.
+    // Le toast doit être visible AVANT que removeWhere ne resolve — avec
+    // l'ancien ordre (await removeWhere puis toast) ce test échoue.
+    let resolveRemoval: (rows: CalendarEvent[]) => void = () => undefined;
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>((resolve) => { resolveRemoval = resolve; }),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    let settled = false;
+    await act(async () => {
+      void result.current.mutateAsync({ event }).then(() => { settled = true; });
+      await Promise.resolve();
+    });
+
+    expect(mockedRemove).toHaveBeenCalled();
+    // Le toast est déjà visible alors que l'écriture n'a pas abouti.
+    expect(mockShowToast).toHaveBeenCalled();
+    const toast = lastToast();
+    expect(toast.type).toBe('success');
+    // mutateAsync ne resolve qu'après le setup du toast — l'écriture reste en vol.
+    expect(settled).toBe(true);
+
+    // Undo tapé pendant que la suppression est encore en file : la réinsertion
+    // doit attendre la fin de l'écriture (ordering FIFO), sans crash.
+    await act(async () => {
+      toast.onDismiss?.('action');
+      const undoing = toast.onAction?.();
+      resolveRemoval([event]);
+      await undoing;
+    });
+
+    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+    expect(mockedRelease).toHaveBeenCalled();
+  });
+
+  it('échec de l\'écriture locale → toast erreur affiché, undo no-op sans crash', async () => {
+    mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+
+    // Le toast succès a été affiché immédiatement, puis l'échec de l'écriture
+    // locale affiche un toast erreur (la row n'a jamais été supprimée).
+    expect(lastToast().type).toBe('error');
+
+    // Undo sur une suppression qui n'a jamais eu lieu : réinsertion vide,
+    // aucun crash, aucun release de clés.
+    const successToast = mockShowToast.mock.calls[0][0] as CapturedToast;
+    mockShowToast.mockClear();
+    await act(async () => {
+      successToast.onDismiss?.('action');
+      await successToast.onAction?.();
+    });
+    expect(mockedInsert).toHaveBeenCalledWith([], { trackPending: false });
+    expect(mockedRelease).toHaveBeenCalledWith([]);
+  });
 });
 
 describe('useCreateEvent — undo de création', () => {

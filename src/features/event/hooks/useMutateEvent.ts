@@ -508,26 +508,46 @@ export function useDeleteEvent(account: Account) {
       // Les clés restent marquées pending pendant toute la fenêtre pour
       // empêcher la synchro de ressusciter l'événement (il existe encore
       // côté serveur tant que le commit n'a pas eu lieu).
-      let removed: CalendarEvent[] = [];
-      if (!event.isRecurring || scope === 'all') {
-        removed = await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
-      } else if (scope === 'thisAndFollowing') {
-        const from = occurrenceSlot(event).getTime();
-        removed = await removeWhere(
-          account.id,
-          (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
-        );
-      } else {
-        removed = await removeWhere(account.id, (e) => e.uid === event.uid);
-      }
-      const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+      //
+      // L'écriture n'est PAS awaitée avant le toast : sous congestion (scroll
+      // actif, synchro en cours) la file des writers watermelon peut la retarder
+      // de plusieurs secondes — le toast doit s'afficher tout de suite, la row
+      // disparaît dès que l'écriture atterrit. La file watermelon étant FIFO,
+      // undo/commit enchaînés sur `removal` s'exécutent forcément après la
+      // suppression, dans l'ordre correct ; si l'écriture échoue rien n'a été
+      // supprimé et insertEvents devient un no-op (dedup par clé).
+      const removal = (() => {
+        let write: Promise<CalendarEvent[]>;
+        if (!event.isRecurring || scope === 'all') {
+          write = removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
+        } else if (scope === 'thisAndFollowing') {
+          const from = occurrenceSlot(event).getTime();
+          write = removeWhere(
+            account.id,
+            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+          );
+        } else {
+          write = removeWhere(account.id, (e) => e.uid === event.uid);
+        }
+        return write.catch((error) => {
+          console.warn('[useDeleteEvent] local removal failed:', String(error));
+          showToast({
+            type: 'error',
+            message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+          });
+          return [] as CalendarEvent[];
+        });
+      })();
 
       const undo = async () => {
+        const removed = await removal;
         await insertEvents(removed, { trackPending: false });
-        releasePending(marked);
+        releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
       };
 
       const commit = async () => {
+        const removed = await removal;
+        const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
         try {
           // Sérialisé par ressource : deux suppressions d'occurrences de la
           // même série en fenêtre d'undo simultanée relisent chacune la série
