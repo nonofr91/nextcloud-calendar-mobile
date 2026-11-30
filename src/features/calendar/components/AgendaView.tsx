@@ -236,11 +236,13 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
       }
     }
     const t2 = performance.now();
-    console.log(
-      `[renderLogged] sections=${(t1 - t0).toFixed(1)}ms rows=${(t2 - t1).toFixed(1)}ms`
-      + ` total=${(t2 - t0).toFixed(1)}ms days=${rangeDays.past + rangeDays.future}`
-      + ` events=${events.length} rows=${out.length}`,
-    );
+    if (__DEV__) {
+      console.log(
+        `[renderLogged] sections=${(t1 - t0).toFixed(1)}ms rows=${(t2 - t1).toFixed(1)}ms`
+        + ` total=${(t2 - t0).toFixed(1)}ms days=${rangeDays.past + rangeDays.future}`
+        + ` events=${events.length} rows=${out.length}`,
+      );
+    }
     return { rows: out, stickyIndices: sticky, offsets: offs, todayIndex: todayIdx };
   }, [events, todayKey, rangeDays, anchorKey]);
 

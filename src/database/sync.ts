@@ -32,7 +32,7 @@ function batchLogged(db: { batch: (ops: never[]) => Promise<void> }, ops: never[
     const t0 = Date.now();
     return db.batch(ops).then(() => {
         const ms = Date.now() - t0;
-        if (ms > 300 || ops.length > 50) {
+        if (__DEV__ && (ms > 300 || ops.length > 50)) {
             console.warn(`[batchLogged] ${label}: ${ops.length} ops in ${ms}ms`);
         }
     }) as Promise<void>;
