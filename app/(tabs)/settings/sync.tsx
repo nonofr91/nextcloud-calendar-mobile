@@ -55,19 +55,23 @@ export default function SyncSettingsScreen() {
         <Typography variant="caption" color="secondary">
           {t('settings.sync.autoRefreshDescription')}
         </Typography>
-        <Stack direction="horizontal" gap={8}>
-          {FOREGROUND_OPTIONS.map((minutes) => (
-            <Chip
-              key={minutes}
-              testID={`sync-settings-foreground-${minutes}`}
-              fullWidth
-              active={foreground === minutes}
-              onPress={() => setForeground(minutes)}
-            >
-              {intervalLabel(minutes)}
-            </Chip>
-          ))}
-        </Stack>
+        {/* 4 options never fit one row in every language (« Jamais », « 30 Min. »…)
+            — deterministic 2×2 grid instead of truncation. */}
+        {[FOREGROUND_OPTIONS.slice(0, 2), FOREGROUND_OPTIONS.slice(2)].map((row, i) => (
+          <Stack key={i} direction="horizontal" gap={8}>
+            {row.map((minutes) => (
+              <Chip
+                key={minutes}
+                testID={`sync-settings-foreground-${minutes}`}
+                fullWidth
+                active={foreground === minutes}
+                onPress={() => setForeground(minutes)}
+              >
+                {intervalLabel(minutes)}
+              </Chip>
+            ))}
+          </Stack>
+        ))}
       </Stack>
 
       <Stack card gap={12} padding={16} hAlign="stretch" style={cardOuter}>
