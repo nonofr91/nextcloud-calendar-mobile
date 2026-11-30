@@ -69,8 +69,15 @@ function buildPrev(rows: Event[]): PrevEmission {
 // Indexé par clé métier : insensible à l'ordre des rows et aux ids watermelon.
 function emissionsEqual(prev: PrevEmission | null, rows: Event[]): boolean {
   if (!prev || prev.collision || prev.count !== rows.length) return false;
+  // Collision côté entrant aussi ([A,B] → [A,A] : deux rows distinctes peuvent
+  // matcher le même snapshot et masquer la disparition de B) — les clés vues
+  // doivent couvrir exactement les rows, sinon on renonce à dédupliquer.
+  const seen = new Set<string>();
   for (const row of rows) {
-    const snap = prev.byKey.get(keyOf(row));
+    const k = keyOf(row);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    const snap = prev.byKey.get(k);
     if (!snap || !snapshotsEqual(snap, snapOf(row))) return false;
   }
   return true;

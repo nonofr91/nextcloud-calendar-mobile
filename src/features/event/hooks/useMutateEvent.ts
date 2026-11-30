@@ -509,12 +509,29 @@ export function useDeleteEvent(account: Account) {
   return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }, boolean>(
     useCallback(async ({ event, scope = 'all' }) => {
       const base = seriesBaseUid(event.uid);
-      const guardKey = `${account.id}|${base}`;
-      if (deletionsInFlight.has(guardKey)) {
+      // Matrice de garde par scope — le design supporte les suppressions
+      // concurrentes d'occurrences DISTINCTES d'une même série (les commits
+      // relisent le master frais via enqueueForResource) : seules sont bloquées
+      // les combinaisons qui s'écrasent mutuellement. Clés occurrence pour
+      // scope 'this', clé série '|*' sinon. Conflit si : même clé exacte, une
+      // suppression série en vol (toute demande), ou demande série avec une
+      // suppression d'occurrence en vol.
+      const seriesPrefix = `${account.id}|${base}`;
+      const seriesWide = scope !== 'this';
+      const guardKey = seriesWide
+        ? `${seriesPrefix}|*`
+        : `${seriesPrefix}|${occurrenceSlot(event).getTime()}`;
+      let conflict = deletionsInFlight.has(guardKey);
+      if (!conflict) {
+        for (const k of deletionsInFlight) {
+          if (!k.startsWith(seriesPrefix)) continue;
+          if (k.endsWith('|*') || seriesWide) { conflict = true; break; }
+        }
+      }
+      if (conflict) {
         // Doublon en vol — le premier toast d'undo est encore visible et fait
-        // office de feedback. No-op conservateur par série : une escalade de
-        // scope ('this' → 'all') est bloquée pendant quelques secondes, le
-        // utilisateur la rejoue après résolution du toast.
+        // office de feedback. Fenêtre bornée à l'atterrissage de l'écriture :
+        // quelques secondes au pire sous congestion extrême.
         return false;
       }
       deletionsInFlight.add(guardKey);

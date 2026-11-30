@@ -308,6 +308,70 @@ describe('useDeleteEvent — undo différé', () => {
     expect(mockedRemove).toHaveBeenCalledTimes(2);
   });
 
+  it('suppressions concurrentes d\'occurrences DISTINCTES autorisées (matrice de garde)', async () => {
+    // Le design supporte deux suppressions scope 'this' sur des occurrences
+    // différentes de la même série — les commits relisent le master frais
+    // via enqueueForResource. La garde ne doit bloquer que le même occurrence.
+    const master = { ...event, isRecurring: true, uid: 'serie-1' };
+    const occA = { ...master, dtstart: new Date('2026-03-10T14:00:00Z') };
+    const occB = { ...master, dtstart: new Date('2026-03-11T14:00:00Z') };
+    let resolveRemoval: (rows: CalendarEvent[]) => void = () => undefined;
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>((resolve) => { resolveRemoval = resolve; }),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    let resA: boolean | undefined;
+    let resB: boolean | undefined;
+    await act(async () => {
+      resA = await result.current.mutateAsync({ event: occA, scope: 'this' });
+    });
+    await act(async () => {
+      resB = await result.current.mutateAsync({ event: occB, scope: 'this' });
+    });
+    expect(resA).toBe(true);
+    // Occurrence différente : autorisée malgré la première en vol.
+    expect(resB).toBe(true);
+    expect(mockedRemove).toHaveBeenCalledTimes(2);
+    void resolveRemoval;
+  });
+
+  it('même occurrence deux fois → la seconde est bloquée (matrice de garde)', async () => {
+    const master = { ...event, isRecurring: true, uid: 'serie-2' };
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>(() => {}),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event: master, scope: 'this' });
+    });
+    let second: boolean | undefined;
+    await act(async () => {
+      second = await result.current.mutateAsync({ event: master, scope: 'this' });
+    });
+    expect(second).toBe(false);
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('occurrence en vol puis suppression série → bloquée (matrice de garde)', async () => {
+    const master = { ...event, isRecurring: true, uid: 'serie-3' };
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>(() => {}),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event: master, scope: 'this' });
+    });
+    let seriesDelete: boolean | undefined;
+    await act(async () => {
+      seriesDelete = await result.current.mutateAsync({ event: master, scope: 'all' });
+    });
+    expect(seriesDelete).toBe(false);
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+  });
+
   it('échec de l\'écriture locale → toast erreur affiché, undo no-op sans crash', async () => {
     mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
     const { result } = renderHook(() => useDeleteEvent(account));
