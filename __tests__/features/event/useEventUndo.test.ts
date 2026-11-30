@@ -236,6 +236,78 @@ describe('useDeleteEvent — undo différé', () => {
     expect(mockedRelease).toHaveBeenCalled();
   });
 
+  it('échec de l\'écriture locale → commit serveur JAMAIS déclenché au dismiss (régression review)', async () => {
+    // Le toast erreur remplace le toast d'undo — le dismiss 'replaced' ne doit
+    // pas commit la suppression serveur : rien n'a été supprimé localement,
+    // l'événement doit survivre côté serveur.
+    mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+    expect(lastToast().type).toBe('error');
+
+    // Le toast erreur a remplacé le toast succès → onDismiss('replaced') a déjà
+    // été déclenché par le provider. On simule la fin de fenêtre pour couvrir
+    // aussi 'timeout' : dans tous les cas aucun appel serveur.
+    const successToast = mockShowToast.mock.calls[0][0] as CapturedToast;
+    await act(async () => {
+      successToast.onDismiss?.('timeout');
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('double suppression en vol → la seconde est un no-op (garde anti-course, régression review)', async () => {
+    // Première écriture bloquée en file : la row reste visible et re-ouvrable.
+    let resolveRemoval: (rows: CalendarEvent[]) => void = () => undefined;
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>((resolve) => { resolveRemoval = resolve; }),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      void result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+
+    // Seconde suppression pendant que la première est en vol : no-op —
+    // sinon le remplacement du toast committerait la première suppression
+    // serveur et l'undo du second toast ne réinsèrerait rien.
+    let secondResult: boolean | undefined;
+    await act(async () => {
+      secondResult = await result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+    expect(secondResult).toBe(false);
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+
+    // Undo de la première suppression : la garde est libérée.
+    const toast = lastToast();
+    await act(async () => {
+      toast.onDismiss?.('action');
+      const undoing = toast.onAction?.();
+      resolveRemoval([event]);
+      await undoing;
+    });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+
+    // Après résolution, une nouvelle suppression est de nouveau possible.
+    mockedRemove.mockImplementation(async () => [event]);
+    let thirdResult: boolean | undefined;
+    await act(async () => {
+      thirdResult = await result.current.mutateAsync({ event });
+    });
+    expect(thirdResult).toBe(true);
+    expect(mockedRemove).toHaveBeenCalledTimes(2);
+  });
+
   it('échec de l\'écriture locale → toast erreur affiché, undo no-op sans crash', async () => {
     mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
     const { result } = renderHook(() => useDeleteEvent(account));

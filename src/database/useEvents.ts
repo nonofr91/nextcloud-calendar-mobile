@@ -45,12 +45,22 @@ function snapshotsEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
 interface PrevEmission {
   count: number;
   byKey: Map<string, readonly unknown[]>;
+  collision: boolean;
 }
 
 function buildPrev(rows: Event[]): PrevEmission {
   const byKey = new Map<string, readonly unknown[]>();
-  for (const row of rows) byKey.set(keyOf(row), snapOf(row));
-  return { count: rows.length, byKey };
+  let collision = false;
+  for (const row of rows) {
+    const k = keyOf(row);
+    // Clés dupliquées (données corrompues ou import en double) : la map
+    // écraserait un snapshot et la dédup pourrait sauter un vrai changement
+    // ([A,B] vs [B,B] indistinguables). On renonce alors à dédupliquer —
+    // comportement dégradé identique à l'absence de dédup, jamais incorrect.
+    if (byKey.has(k)) collision = true;
+    byKey.set(k, snapOf(row));
+  }
+  return { count: rows.length, byKey, collision };
 }
 
 // Dédup des émissions à contenu identique : observeWithColumns émet sur tout
@@ -58,7 +68,7 @@ function buildPrev(rows: Event[]): PrevEmission {
 // contenu identique (rewrite de synchro), qui ne doit pas invalider l'UI.
 // Indexé par clé métier : insensible à l'ordre des rows et aux ids watermelon.
 function emissionsEqual(prev: PrevEmission | null, rows: Event[]): boolean {
-  if (!prev || prev.count !== rows.length) return false;
+  if (!prev || prev.collision || prev.count !== rows.length) return false;
   for (const row of rows) {
     const snap = prev.byKey.get(keyOf(row));
     if (!snap || !snapshotsEqual(snap, snapOf(row))) return false;
