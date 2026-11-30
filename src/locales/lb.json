@@ -312,7 +312,9 @@
       "name": "Nextcloud Calendar",
       "description": "Eng Open-Source mobil Kalenner-App fir Nextcloud.",
       "github": "Op GitHub kucken",
-      "reportBug": "Feeler mellen"
+      "reportBug": "Feeler mellen",
+      "copyDiagnostics": "Diagnoseinformatiounen kopéieren",
+      "diagnosticsCopied": "Kopéiert"
     },
     "notifications": {
       "title": "Notifikatiounen",
@@ -416,7 +418,20 @@
       "openInBrowser": "Browser",
       "askEachTime": "All Kéier froen"
     },
-    "tasks": "Aufgaben"
+    "tasks": "Aufgaben",
+    "sync": {
+      "title": "Synchronisatioun",
+      "statusTitle": "Statut",
+      "neverSynced": "Nach net synchroniséiert",
+      "syncNow": "Elo synchroniséieren",
+      "autoRefreshTitle": "Automatescht Erfrëschen",
+      "autoRefreshDescription": "Wéi dacks Evenementer aktualiséiert ginn, während d'App op ass.",
+      "backgroundTitle": "Hannergrond-Synchronisatioun",
+      "backgroundDescription": "Mindestfrequenz, déi beim System ugefrot gëtt; de System decidéiert den genauen Zäitpunkt. Speist de Widget an d'Notifikatiounen.",
+      "intervalNever": "Ni",
+      "intervalMinutes": "{{count}} min",
+      "intervalHours": "{{count}} h"
+    }
   },
   "widget": {
     "liveRemaining": "nach {{duration}}",

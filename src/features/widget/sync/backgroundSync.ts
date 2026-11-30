@@ -13,7 +13,7 @@ import { syncWidget } from './syncWidget';
 
 export const WIDGET_BACKGROUND_TASK = 'widget-agenda-refresh';
 
-const MINIMUM_INTERVAL_MINUTES = 15;
+const DEFAULT_INTERVAL_MINUTES = 15;
 
 const WINDOW_DAYS = 7;
 
@@ -50,13 +50,15 @@ TaskManager.defineTask(WIDGET_BACKGROUND_TASK, async () => {
   }
 });
 
-export async function registerWidgetBackgroundSync(): Promise<void> {
+export async function registerWidgetBackgroundSync(
+  minimumIntervalMinutes: number = DEFAULT_INTERVAL_MINUTES,
+): Promise<void> {
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (status === BackgroundTask.BackgroundTaskStatus.Restricted) return;
     if (await TaskManager.isTaskRegisteredAsync(WIDGET_BACKGROUND_TASK)) return;
     await BackgroundTask.registerTaskAsync(WIDGET_BACKGROUND_TASK, {
-      minimumInterval: MINIMUM_INTERVAL_MINUTES,
+      minimumInterval: minimumIntervalMinutes,
     });
   } catch (error) {
     if (__DEV__) console.warn('[widget] background sync registration failed', error);

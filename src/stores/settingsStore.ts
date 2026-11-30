@@ -7,6 +7,8 @@ import type { TalkOpenMode } from '@/types';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type TimeFormatPreference = 'auto' | '12h' | '24h';
 export type MonthViewStyle = 'grid' | 'compact';
+export type ForegroundSyncInterval = 0 | 15 | 30 | 60;
+export type BackgroundSyncInterval = 15 | 30 | 60;
 
 interface SettingsState {
   themePreference: ThemePreference;
@@ -22,6 +24,8 @@ interface SettingsState {
   talkOpenMode: TalkOpenMode;
   defaultCalendarByAccount: Record<string, string>;
   gestureHintsSeen: boolean;
+  foregroundSyncIntervalMinutes: ForegroundSyncInterval;
+  backgroundSyncIntervalMinutes: BackgroundSyncInterval;
   setThemePreference: (pref: ThemePreference) => void;
   setLanguage: (lang: AppLanguage) => void;
   setWeekStartsOn: (v: 0 | 1) => void;
@@ -34,6 +38,8 @@ interface SettingsState {
   setReduceMotion: (v: boolean) => void;
   setTalkOpenMode: (v: TalkOpenMode) => void;
   setGestureHintsSeen: (v: boolean) => void;
+  setForegroundSyncIntervalMinutes: (v: ForegroundSyncInterval) => void;
+  setBackgroundSyncIntervalMinutes: (v: BackgroundSyncInterval) => void;
   setDefaultCalendar: (accountId: string, calendarId: string | undefined) => void;
 }
 
@@ -51,6 +57,8 @@ export const useSettingsStore = create<SettingsState>()(
       hapticsEnabled: true,
       reduceMotion: false,
       gestureHintsSeen: false,
+      foregroundSyncIntervalMinutes: 30,
+      backgroundSyncIntervalMinutes: 15,
       talkOpenMode: 'app',
       defaultCalendarByAccount: {},
       setTimedAlerts: (v) => set({ timedAlerts: v }),
@@ -64,6 +72,8 @@ export const useSettingsStore = create<SettingsState>()(
       setHapticsEnabled: (v) => set({ hapticsEnabled: v }),
       setReduceMotion: (v) => set({ reduceMotion: v }),
       setGestureHintsSeen: (v) => set({ gestureHintsSeen: v }),
+      setForegroundSyncIntervalMinutes: (v) => set({ foregroundSyncIntervalMinutes: v }),
+      setBackgroundSyncIntervalMinutes: (v) => set({ backgroundSyncIntervalMinutes: v }),
       setTalkOpenMode: (v) => set({ talkOpenMode: v }),
       setDefaultCalendar: (accountId, calendarId) =>
         set((s) => {
@@ -109,6 +119,8 @@ export const useSettingsStore = create<SettingsState>()(
         talkOpenMode: state.talkOpenMode,
         defaultCalendarByAccount: state.defaultCalendarByAccount,
         gestureHintsSeen: state.gestureHintsSeen,
+        foregroundSyncIntervalMinutes: state.foregroundSyncIntervalMinutes,
+        backgroundSyncIntervalMinutes: state.backgroundSyncIntervalMinutes,
       }),
     }
   )

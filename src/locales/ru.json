@@ -312,7 +312,9 @@
       "name": "Nextcloud Calendar",
       "description": "Календарное мобильное приложение с открытым кодом для Nextcloud.",
       "github": "Открыть на GitHub",
-      "reportBug": "Сообщить об ошибке"
+      "reportBug": "Сообщить об ошибке",
+      "copyDiagnostics": "Копировать диагностику",
+      "diagnosticsCopied": "Скопировано"
     },
     "notifications": {
       "title": "Уведомления",
@@ -416,7 +418,20 @@
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
     },
-    "tasks": "Задачи"
+    "tasks": "Задачи",
+    "sync": {
+      "title": "Синхронизация",
+      "statusTitle": "Статус",
+      "neverSynced": "Ещё не синхронизировано",
+      "syncNow": "Синхронизировать сейчас",
+      "autoRefreshTitle": "Автообновление",
+      "autoRefreshDescription": "Как часто события обновляются, пока приложение открыто.",
+      "backgroundTitle": "Фоновая синхронизация",
+      "backgroundDescription": "Минимальная частота, запрашиваемая у системы; система сама выбирает точное время. Обновляет виджет и уведомления.",
+      "intervalNever": "Никогда",
+      "intervalMinutes": "{{count}} мин",
+      "intervalHours": "{{count}} ч"
+    }
   },
   "widget": {
     "liveRemaining": "осталось {{duration}}",
