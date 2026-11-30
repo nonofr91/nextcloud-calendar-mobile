@@ -13,13 +13,22 @@ export interface DiagnosticsInput {
 }
 
 /**
+ * Platform.Version is the API level on Android (35), not the user-facing
+ * release (15) — diagnostics must report what users recognize.
+ */
+export function formatOsVersion(os: string, version: string | number, androidRelease?: string): string {
+  if (os === 'android') return `android ${androidRelease ?? 'unknown'} (API ${version})`;
+  return `${os} ${version}`;
+}
+
+/**
  * Diagnostic block attached to bug reports. Deliberately privacy-safe: counts
  * and versions only — no server URL, no username, no calendar content.
  */
 export function buildDiagnostics(input: DiagnosticsInput, now: Date = new Date()): string {
   const appVersion = Constants.expoConfig?.version ?? 'unknown';
   const device = Constants.deviceName ?? 'unknown';
-  const os = `${Platform.OS} ${Platform.Version}`;
+  const os = formatOsVersion(Platform.OS, Platform.Version, (Platform.constants as { Release?: string }).Release);
   const lastSync = input.lastSyncAt
     ? new Date(input.lastSyncAt).toISOString()
     : 'never';
@@ -48,6 +57,12 @@ const ISSUE_SECTIONS = `**Describe the bug**
 
 
 **Screenshots**
+
+
+**Nextcloud server version**
+
+
+**Additional context**
 
 
 **Diagnostics**

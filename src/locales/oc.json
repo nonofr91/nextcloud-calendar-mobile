@@ -309,7 +309,8 @@
       "github": "Veire sus GitHub",
       "reportBug": "Senhalar un bug",
       "copyDiagnostics": "Copiar las informacions de diagnostic",
-      "diagnosticsCopied": "Copiat"
+      "diagnosticsCopied": "Copiat",
+      "diagnosticsDisclosure": "Los diagnostics junts al rapòrt contenon ni identificant ni adreça de servidor."
     },
     "notifications": {
       "title": "Notificacions",

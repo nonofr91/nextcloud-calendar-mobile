@@ -314,7 +314,8 @@
       "github": "Se på GitHub",
       "reportBug": "Rapportér en fejl",
       "copyDiagnostics": "Kopiér diagnostik",
-      "diagnosticsCopied": "Kopieret"
+      "diagnosticsCopied": "Kopieret",
+      "diagnosticsDisclosure": "Diagnostikken vedhæftet fejlrapporter indeholder hverken brugernavn eller serveradresse."
     },
     "notifications": {
       "title": "Notifikationer",

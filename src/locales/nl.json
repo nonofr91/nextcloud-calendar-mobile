@@ -314,7 +314,8 @@
       "github": "Bekijken op GitHub",
       "reportBug": "Een bug melden",
       "copyDiagnostics": "Diagnostische gegevens kopiëren",
-      "diagnosticsCopied": "Gekopieerd"
+      "diagnosticsCopied": "Gekopieerd",
+      "diagnosticsDisclosure": "De bij een bugrapport gevoegde diagnostiek bevat geen gebruikersnaam en geen serveradres."
     },
     "notifications": {
       "title": "Meldingen",

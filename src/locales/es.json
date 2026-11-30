@@ -314,7 +314,8 @@
       "github": "Ver en GitHub",
       "reportBug": "Informar de un error",
       "copyDiagnostics": "Copiar diagnósticos",
-      "diagnosticsCopied": "Copiado"
+      "diagnosticsCopied": "Copiado",
+      "diagnosticsDisclosure": "Los diagnósticos adjuntos al informe no contienen ni usuario ni dirección del servidor."
     },
     "notifications": {
       "title": "Notificaciones",

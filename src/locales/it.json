@@ -314,7 +314,8 @@
       "github": "Vedi su GitHub",
       "reportBug": "Segnala un bug",
       "copyDiagnostics": "Copia diagnostica",
-      "diagnosticsCopied": "Copiato"
+      "diagnosticsCopied": "Copiato",
+      "diagnosticsDisclosure": "La diagnostica allegata alla segnalazione non contiene né utente né indirizzo del server."
     },
     "notifications": {
       "title": "Notifiche",
