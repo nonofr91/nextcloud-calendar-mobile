@@ -41,7 +41,8 @@ jest.mock('expo-background-task', () => ({
   unregisterTaskAsync: jest.fn(async () => {}),
 }));
 
-import { runBackgroundWidgetSync, registerWidgetBackgroundSync } from '@/features/widget/sync/backgroundSync';
+import { runBackgroundWidgetSync, reconcileWidgetBackgroundSync, resetWidgetBackgroundSyncRegistrationState } from '@/features/widget/sync/backgroundSync';
+import { useSettingsStore } from '@/stores/settingsStore';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
@@ -73,32 +74,78 @@ describe('runBackgroundWidgetSync', () => {
 });
 
 
-describe('registerWidgetBackgroundSync', () => {
+describe('reconcileWidgetBackgroundSync — stateful fake scheduler', () => {
+  // The native task state is modeled for real: register/unregister mutate it,
+  // so these tests prove what the scheduler ends up with, not just call shapes.
+  let taskLive: boolean;
+  let liveInterval: number | null;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    resetWidgetBackgroundSyncRegistrationState();
+    taskLive = false;
+    liveInterval = null;
+    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 15 });
+    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockImplementation(async () => taskLive);
+    (BackgroundTask.registerTaskAsync as jest.Mock).mockImplementation(async (_name: string, opts: { minimumInterval: number }) => {
+      taskLive = true;
+      liveInterval = opts.minimumInterval;
+    });
+    (BackgroundTask.unregisterTaskAsync as jest.Mock).mockImplementation(async () => {
+      taskLive = false;
+      liveInterval = null;
+    });
   });
 
-  it('registers with the requested minimum interval in minutes', async () => {
-    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockResolvedValue(false);
-    await registerWidgetBackgroundSync(60);
-    expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith(
-      'widget-agenda-refresh',
-      { minimumInterval: 60 },
-    );
+  it('registers at the store interval when no task is live', async () => {
+    await reconcileWidgetBackgroundSync();
+    expect(taskLive).toBe(true);
+    expect(liveInterval).toBe(15);
   });
 
-  it('defaults to 15 minutes', async () => {
-    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockResolvedValue(false);
-    await registerWidgetBackgroundSync();
-    expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledWith(
-      'widget-agenda-refresh',
-      { minimumInterval: 15 },
-    );
-  });
-
-  it('skips registration when the task is already live (no schedule reset)', async () => {
-    (TaskManager.isTaskRegisteredAsync as jest.Mock).mockResolvedValue(true);
-    await registerWidgetBackgroundSync(30);
+  it('does not reset the schedule of a live task on a cold start', async () => {
+    // Simulate a task surviving from a previous process: the module has no
+    // memory of it (lastAppliedMinutes reset) yet it is registered natively.
+    taskLive = true;
+    liveInterval = 15;
+    await reconcileWidgetBackgroundSync();
+    expect(BackgroundTask.unregisterTaskAsync).not.toHaveBeenCalled();
     expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
+    expect(liveInterval).toBe(15);
+  });
+
+  it('re-registers when the interval changed within this process', async () => {
+    await reconcileWidgetBackgroundSync();
+    expect(liveInterval).toBe(15);
+
+    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 60 });
+    await reconcileWidgetBackgroundSync();
+    expect(liveInterval).toBe(60);
+  });
+
+  it('does not re-register when nothing changed', async () => {
+    await reconcileWidgetBackgroundSync();
+    (BackgroundTask.registerTaskAsync as jest.Mock).mockClear();
+    await reconcileWidgetBackgroundSync();
+    expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
+    expect(BackgroundTask.unregisterTaskAsync).not.toHaveBeenCalled();
+  });
+
+  it('converges on the final store value across rapid successive changes', async () => {
+    await reconcileWidgetBackgroundSync();
+    expect(liveInterval).toBe(15);
+
+    // User taps through several intervals quickly — every change enqueues a
+    // job, and jobs execute strictly one after another.
+    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 30 });
+    const p1 = reconcileWidgetBackgroundSync();
+    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 60 });
+    const p2 = reconcileWidgetBackgroundSync();
+    useSettingsStore.setState({ backgroundSyncIntervalMinutes: 30 });
+    const p3 = reconcileWidgetBackgroundSync();
+    await Promise.all([p1, p2, p3]);
+
+    expect(liveInterval).toBe(30);
+    expect(taskLive).toBe(true);
   });
 });
