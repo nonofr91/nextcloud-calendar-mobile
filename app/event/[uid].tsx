@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert, Text, Linking } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, Text, Linking, InteractionManager } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { haptic } from '@/utils/haptics';
@@ -161,16 +161,20 @@ export default function EventDetailScreen() {
     setActionsVisible(true);
   }
 
-  async function handleShare() {
+  function handleShare() {
     if (!event || !activeAccount || sharing) return;
-    setSharing(true);
-    try {
-      await shareEventIcs(activeAccount, event);
-    } catch {
-      Alert.alert(t('event.shareFailed'));
-    } finally {
-      setSharing(false);
-    }
+    // The sheet modal must finish closing before the native share UI presents —
+    // on iOS both compete for the same view controller hierarchy.
+    void InteractionManager.runAfterInteractions(async () => {
+      setSharing(true);
+      try {
+        await shareEventIcs(activeAccount, event);
+      } catch {
+        Alert.alert(t('event.shareFailed'));
+      } finally {
+        setSharing(false);
+      }
+    });
   }
 
   const recurrenceLabel = useMemo(() => {
@@ -247,7 +251,7 @@ export default function EventDetailScreen() {
       <SafeAreaView edges={['top']} style={styles.flex}>
         <ScreenHeader
           onBack={() => goBackOrHome(router)}
-          right={canEdit ? (
+          right={(
             <View style={styles.headerActions}>
               <IconButton
                 testID="event-detail-more"
@@ -258,11 +262,13 @@ export default function EventDetailScreen() {
               >
                 <Ellipsis size={20} color={theme.colors.primary} />
               </IconButton>
-              <IconButton testID="event-detail-edit" glass round size={40} onPress={handleEdit} accessibilityLabel={t('event.edit')}>
-                <Pencil size={20} color={theme.colors.primary} />
-              </IconButton>
+              {canEdit && (
+                <IconButton testID="event-detail-edit" glass round size={40} onPress={handleEdit} accessibilityLabel={t('event.edit')}>
+                  <Pencil size={20} color={theme.colors.primary} />
+                </IconButton>
+              )}
             </View>
-          ) : undefined}
+          )}
         />
 
         <View style={[styles.colorBar, { backgroundColor: event.color }]} />
@@ -512,9 +518,9 @@ export default function EventDetailScreen() {
           onDuplicate={() => void handleDuplicate()}
           onShare={() => void handleShare()}
           shareDisabled={sharing}
+          recurring={event?.isRecurring ?? false}
         />
-        {scopePrompt.sheet}
-      </SafeAreaView>
+        {scopePrompt.sheet}</SafeAreaView>
     </ViewContainer>
   );
 }

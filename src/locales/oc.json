@@ -236,7 +236,8 @@
     "discardQuit": "Quitar sens enregistrar",
     "shareEvent": "Partajar l'eveniment",
     "shareEventDescription": "Mandat coma fichièr .ics via la fuèlha de partatge",
-    "shareFailed": "Lo partatge es pas possible pel moment"
+    "shareFailed": "Lo partatge es pas possible pel moment",
+    "shareEventSeriesDescription": "Lo fichièr conten tota la seria"
   },
   "import": {
     "title": "Importar un eveniment",

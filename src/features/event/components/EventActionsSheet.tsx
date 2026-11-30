@@ -11,9 +11,11 @@ interface EventActionsSheetProps {
   onDuplicate: () => void;
   onShare: () => void;
   shareDisabled?: boolean;
+  /** L'événement appartient à une série — le fichier partagé contient toute la série. */
+  recurring?: boolean;
 }
 
-export function EventActionsSheet({ visible, onClose, onDuplicate, onShare, shareDisabled }: EventActionsSheetProps) {
+export function EventActionsSheet({ visible, onClose, onDuplicate, onShare, shareDisabled, recurring }: EventActionsSheetProps) {
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
 
@@ -32,7 +34,7 @@ export function EventActionsSheet({ visible, onClose, onDuplicate, onShare, shar
         <Item
           testID="event-action-share"
           title={t('event.shareEvent')}
-          description={t('event.shareEventDescription')}
+          description={t(recurring ? 'event.shareEventSeriesDescription' : 'event.shareEventDescription')}
           leading={<Share2 size={20} color={colors.primary} />}
           disabled={shareDisabled}
           onPress={() => {

@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 
 import type { RecurrenceEditScope } from '@/types';
 
-import { RecurrenceScopeSheet } from './RecurrenceScopeSheet';
+import { RecurrenceScopeSheet } from '@/features/event/components/RecurrenceScopeSheet';
 
 type ScopeRequest = {
   title: string;

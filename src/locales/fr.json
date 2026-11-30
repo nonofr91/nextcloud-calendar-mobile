@@ -241,7 +241,8 @@
     "discardQuit": "Quitter sans enregistrer",
     "shareEvent": "Partager l'événement",
     "shareEventDescription": "Fichier .ics envoyé via la feuille de partage",
-    "shareFailed": "Partage impossible pour le moment"
+    "shareFailed": "Partage impossible pour le moment",
+    "shareEventSeriesDescription": "Le fichier contient toute la série"
   },
   "import": {
     "title": "Importer un événement",

@@ -50,6 +50,6 @@ describe('shareEventIcs', () => {
     const [fileUri] = mockWrite.mock.calls[0];
     const filename = (fileUri as string).split('/').pop()!;
     expect(filename).not.toMatch(/[\/\\:*?"<>|]/);
-    expect(filename).toBe('abcdefghij.ics');
+    expect(filename).toMatch(/^\d+-abcdefghij\.ics$/);
   });
 });

@@ -241,7 +241,8 @@
     "discardQuit": "Verlaten zonder opslaan",
     "shareEvent": "Afspraak delen",
     "shareEventDescription": "Verzonden als .ics-bestand via het deelvenster",
-    "shareFailed": "Delen is nu niet mogelijk"
+    "shareFailed": "Delen is nu niet mogelijk",
+    "shareEventSeriesDescription": "Het bestand bevat de hele reeks"
   },
   "import": {
     "title": "Afspraak importeren",

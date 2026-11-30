@@ -241,7 +241,8 @@
     "discardQuit": "Verloossen ouni ze späicheren",
     "shareEvent": "Evenement deelen",
     "shareEventDescription": "Als .ics-Fichier iwwer deen Deel-Menü geschéckt",
-    "shareFailed": "Deelen ass momentan net méiglech"
+    "shareFailed": "Deelen ass momentan net méiglech",
+    "shareEventSeriesDescription": "De Fichier enthält déi ganz Serie"
   },
   "import": {
     "title": "Evenement importéieren",

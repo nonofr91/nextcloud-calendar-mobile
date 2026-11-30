@@ -241,7 +241,8 @@
     "discardQuit": "Выйти без сохранения",
     "shareEvent": "Поделиться событием",
     "shareEventDescription": "Отправляется как файл .ics через меню «Поделиться»",
-    "shareFailed": "Сейчас поделиться невозможно"
+    "shareFailed": "Сейчас поделиться невозможно",
+    "shareEventSeriesDescription": "Файл содержит всю серию"
   },
   "import": {
     "title": "Import Event",

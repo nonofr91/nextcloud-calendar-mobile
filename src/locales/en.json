@@ -241,7 +241,8 @@
     "discardQuit": "Leave without saving",
     "shareEvent": "Share event",
     "shareEventDescription": "Sent as an .ics file through the share sheet",
-    "shareFailed": "Sharing is not possible right now"
+    "shareFailed": "Sharing is not possible right now",
+    "shareEventSeriesDescription": "The file contains the whole series"
   },
   "import": {
     "title": "Import Event",

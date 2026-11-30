@@ -241,7 +241,8 @@
     "discardQuit": "Forlad uden at gemme",
     "shareEvent": "Del begivenhed",
     "shareEventDescription": "Sendt som .ics-fil via delingsarket",
-    "shareFailed": "Deling er ikke mulig lige nu"
+    "shareFailed": "Deling er ikke mulig lige nu",
+    "shareEventSeriesDescription": "Filen indeholder hele serien"
   },
   "import": {
     "title": "Importér begivenhed",
