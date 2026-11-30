@@ -52,11 +52,15 @@ Règles applicables à toute PR vers `SoluceTechnologies/nextcloud-calendar-mobi
   jour après merge.
 - Mainteneurs : `RambokDev` (Charles GTE) et `KillianLarcher`. Discussions pour
   process/priorités, Issues pour le travail validé, email pour l'urgent/privé.
+- NB : le `.github/CONTRIBUTING.md` hérité d'upstream invite encore à ouvrir
+  des issues de features directement — il est obsolète sur ce point, le
+  workflow Discussions ci-dessus prime.
 
 ### Pas de feature sans documentation
 
 Toute PR de feature user-facing inclut : aide in-app si applicable,
-`USER_GUIDE.md`/`docs/` à jour, strings i18n dans `src/locales/en.json`
+`USER_GUIDE.md`/`docs/` à jour — ces fichiers n'existent pas encore, les créer
+le cas échéant — strings i18n dans `src/locales/en.json`
 (anglais d'abord, aucune chaîne en dur), captures si UI.
 
 ### Conventions CalDAV / ICS
@@ -69,10 +73,12 @@ Toute PR de feature user-facing inclut : aide in-app si applicable,
 
 ### Conventions vues / UI
 
-- `ViewMode` dans `src/features/calendar/constants.ts` ; `daysPerPage()` et
+- Type `ViewMode` dans `src/types/index.ts`, constantes de vue (`VIEW_MODES`,
+  `CAL_MODES`) dans `src/features/calendar/constants.ts` ; `daysPerPage()` et
   `pageDates()` dans `utils/grid.ts` ; nouvelles vues via `InfinitePager` ;
   `useWindowDimensions()` pour la taille écran ; phones verrouillés portrait
-  (`useOrientationLock`) — tout travail landscape passe d'abord par là.
+  (`useOrientationLock`) sauf multi-fenêtre et tablettes (`shouldLockPortrait`)
+  — tout travail landscape passe d'abord par là.
 
 ### Vérifications avant PR upstream
 

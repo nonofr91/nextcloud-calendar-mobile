@@ -488,6 +488,7 @@ just demo-stop             # remove the server
 
 1. `yarn tsc --noEmit` and `yarn test` pass locally.
 2. The change is verified on a **real development build** (emulator or device), not just compiled — state which platform you tested on.
+   Exception (fork): compile-time changes with no behavioral impact (logging gates, CI, type-level edits, docs) may be verified by typecheck + tests only — the test plan must then justify the exemption explicitly.
 3. The PR description explains what changed and why; link related issues (`Closes #123`).
 4. Do not commit generated native code (`android/`, `ios/`), build outputs, or keystores.
 5. Native dependency added? Say so explicitly — reviewers need to rebuild.
