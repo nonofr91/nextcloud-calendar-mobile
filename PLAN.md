@@ -10,8 +10,8 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [x] Batch C — Formulaire événement — **MERGÉ dans fork/dev 2026-11-29 (#46)**, validée émulateur, bug perte de brouillon corrigé + couvert par tests d'écran.
 - [x] Batch D — Aller à la date — **MERGÉ 2026-11-30 (#47)**, validée émulateur, captures postées
 - [x] Batch E — Découvrabilité gestes — **MERGÉ 2026-11-30 (#48)**, validée émulateur, captures postées. Seuil resize réel = 45min (hitTest), grips honnêtes (jamais sur tasks/readOnly/slices)
-- [~] Batch F — États vides & skeletons — EN REVIEW (PR #49) : eventsUncertain, squelettes agenda/mois, + correctif saut agenda hors fenêtre (ré-ancrage rows)
-- [~] Batch G — Accessibilité réelle — EN REVIEW (PR #50) : labels/roles/hints événements grille+agenda, 75 content-desc mesurés émulateur ; suivi documenté : actions non-gestuelles drag/resize
+- [x] Batch F — États vides & skeletons — MERGÉ (#49) : eventsUncertain, squelettes, ré-ancrage saut agenda
+- [x] Batch G — Accessibilité réelle — MERGÉ (#50) : labels/roles/hints événements, 75 content-desc émulateur ; suivi : actions non-gestuelles drag/resize
 - [ ] Batch H — Réglages synchro + bug report enrichi
 - [ ] Batch I — Recherche (texte libre, clear recents)
 - [ ] Batch J — Détail événement (menu, occurrence/série)
