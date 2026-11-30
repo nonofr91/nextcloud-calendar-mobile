@@ -37,3 +37,48 @@ référence (workflow fork-only — voir `penpot/README.md`).
 - `penpot/README.md` : contrat tokens ↔ code, procédure de synchro release.
 - `.devin/skills/nextcloud-calendar-rules` : mode opératoire projet
   (arbitrage features, workflow Discussions→Issues→PRs).
+
+## Contribution upstream — règles héritées
+
+Règles applicables à toute PR vers `SoluceTechnologies/nextcloud-calendar-mobile`
+(fusionnées depuis l'ancien AGENTS.md local, sept. 2026).
+
+### Workflow Discussions → Issues → PRs
+
+- **Jamais d'issue directe** pour une feature : toute feature démarre dans une
+  Discussion epic (#250–#258, guide #257) et attend la validation des mainteneurs
+  (priorité/scope) avant création d'issue.
+- L'issue créée est liée dans la PR avec l'epic de Discussion ; l'epic est mis à
+  jour après merge.
+- Mainteneurs : `RambokDev` (Charles GTE) et `KillianLarcher`. Discussions pour
+  process/priorités, Issues pour le travail validé, email pour l'urgent/privé.
+
+### Pas de feature sans documentation
+
+Toute PR de feature user-facing inclut : aide in-app si applicable,
+`USER_GUIDE.md`/`docs/` à jour, strings i18n dans `src/locales/en.json`
+(anglais d'abord, aucune chaîne en dur), captures si UI.
+
+### Conventions CalDAV / ICS
+
+- Parsing : `src/utils/caldav-parse.ts` ; génération : `src/utils/ics.ts`.
+- Propriétés standard RFC 5545/7986 uniquement ; vérifier le round-trip
+  Nextcloud avant d'ajouter une propriété ; nouvelles propriétés via le chemin
+  `extraLines` de `ics.ts` ; VCALENDAR avec `PRODID`, `VERSION:2.0`,
+  `CALSCALE:GREGORIAN` ; UTC ou `TZID` explicite + `VTIMEZONE`.
+
+### Conventions vues / UI
+
+- `ViewMode` dans `src/features/calendar/constants.ts` ; `daysPerPage()` et
+  `pageDates()` dans `utils/grid.ts` ; nouvelles vues via `InfinitePager` ;
+  `useWindowDimensions()` pour la taille écran ; phones verrouillés portrait
+  (`useOrientationLock`) — tout travail landscape passe d'abord par là.
+
+### Vérifications avant PR upstream
+
+- `yarn tsc` et `yarn jest` verts ; test émulateur Android pour tout changement
+  UI/geste ; `__tests__/helpers/theme.tsx` pour le rendu sous thème.
+- Branche `feat/<nom>` ou `fix/<nom>` ; commits centrés sur le pourquoi.
+- PR : lien issue + epic, checklist documentation, test plan.
+- Cibler explicitement : `gh pr create --repo SoluceTechnologies/nextcloud-calendar-mobile`.
+- Jamais de force-push sans demande explicite.
