@@ -26,6 +26,9 @@ interface SettingsState {
   gestureHintsSeen: boolean;
   foregroundSyncIntervalMinutes: ForegroundSyncInterval;
   backgroundSyncIntervalMinutes: BackgroundSyncInterval;
+  /** Internal bookkeeping: interval the native scheduler was last successfully
+   * registered with — lets reconciliation detect drift across process restarts. */
+  backgroundSyncAppliedMinutes: number | null;
   setThemePreference: (pref: ThemePreference) => void;
   setLanguage: (lang: AppLanguage) => void;
   setWeekStartsOn: (v: 0 | 1) => void;
@@ -40,6 +43,7 @@ interface SettingsState {
   setGestureHintsSeen: (v: boolean) => void;
   setForegroundSyncIntervalMinutes: (v: ForegroundSyncInterval) => void;
   setBackgroundSyncIntervalMinutes: (v: BackgroundSyncInterval) => void;
+  setBackgroundSyncAppliedMinutes: (v: number | null) => void;
   setDefaultCalendar: (accountId: string, calendarId: string | undefined) => void;
 }
 
@@ -59,6 +63,7 @@ export const useSettingsStore = create<SettingsState>()(
       gestureHintsSeen: false,
       foregroundSyncIntervalMinutes: 30,
       backgroundSyncIntervalMinutes: 15,
+      backgroundSyncAppliedMinutes: null,
       talkOpenMode: 'app',
       defaultCalendarByAccount: {},
       setTimedAlerts: (v) => set({ timedAlerts: v }),
@@ -74,6 +79,7 @@ export const useSettingsStore = create<SettingsState>()(
       setGestureHintsSeen: (v) => set({ gestureHintsSeen: v }),
       setForegroundSyncIntervalMinutes: (v) => set({ foregroundSyncIntervalMinutes: v }),
       setBackgroundSyncIntervalMinutes: (v) => set({ backgroundSyncIntervalMinutes: v }),
+      setBackgroundSyncAppliedMinutes: (v) => set({ backgroundSyncAppliedMinutes: v }),
       setTalkOpenMode: (v) => set({ talkOpenMode: v }),
       setDefaultCalendar: (accountId, calendarId) =>
         set((s) => {
@@ -121,6 +127,7 @@ export const useSettingsStore = create<SettingsState>()(
         gestureHintsSeen: state.gestureHintsSeen,
         foregroundSyncIntervalMinutes: state.foregroundSyncIntervalMinutes,
         backgroundSyncIntervalMinutes: state.backgroundSyncIntervalMinutes,
+        backgroundSyncAppliedMinutes: state.backgroundSyncAppliedMinutes,
       }),
     }
   )
