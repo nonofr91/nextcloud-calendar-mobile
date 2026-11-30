@@ -111,8 +111,18 @@ const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
   const isCancelled = event.status === 'cancelled';
   const isTentative = event.status === 'tentative';
 
+  const timeLabel = event.allDay
+    ? allDayLabel
+    : `${formatTime(event.dtstart)} – ${formatTime(event.dtend)}`;
+  const statusLabel = isCancelled
+    ? `, ${t('calendar.a11y.cancelled')}`
+    : isTentative ? `, ${t('calendar.a11y.tentative')}` : '';
+
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`${event.summary || t('calendar.noTitle')}, ${timeLabel}${statusLabel}`}
+      accessibilityHint={t('calendar.a11y.openEvent')}
       style={[styles.eventRow, { backgroundColor: theme.colors.surface }]}
       onPress={() => onPress(event)}
       activeOpacity={0.75}

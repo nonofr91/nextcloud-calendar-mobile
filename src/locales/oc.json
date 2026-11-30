@@ -100,7 +100,13 @@
     "gestureHintCreate": "Pression longa sus una zòna voida per crear un eveniment",
     "gestureHintsOk": "Comprés",
     "previousYear": "Annada precedenta",
-    "nextYear": "Annada seguenta"
+    "nextYear": "Annada seguenta",
+    "a11y": {
+      "openEvent": "Dobrir lo detalh de l’eveniment",
+      "taskDone": "acabada",
+      "cancelled": "anullat",
+      "tentative": "provisòri"
+    }
   },
   "task": {
     "pending": "Prètzfet",

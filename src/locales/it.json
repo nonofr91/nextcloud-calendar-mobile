@@ -100,7 +100,13 @@
     "gestureHintCreate": "Pressione lunga su un’area vuota per creare un evento",
     "gestureHintsOk": "Capito",
     "previousYear": "Anno precedente",
-    "nextYear": "Anno successivo"
+    "nextYear": "Anno successivo",
+    "a11y": {
+      "openEvent": "Apri dettagli evento",
+      "taskDone": "completata",
+      "cancelled": "annullato",
+      "tentative": "provvisorio"
+    }
   },
   "task": {
     "pending": "Attività",

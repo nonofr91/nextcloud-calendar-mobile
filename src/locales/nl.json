@@ -100,7 +100,13 @@
     "gestureHintCreate": "Lang indrukken op een leeg gebied om een evenement te maken",
     "gestureHintsOk": "Begrepen",
     "previousYear": "Vorig jaar",
-    "nextYear": "Volgend jaar"
+    "nextYear": "Volgend jaar",
+    "a11y": {
+      "openEvent": "Afspraakdetails openen",
+      "taskDone": "voltooid",
+      "cancelled": "geannuleerd",
+      "tentative": "voorlopig"
+    }
   },
   "task": {
     "pending": "Taak",

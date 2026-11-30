@@ -100,7 +100,13 @@
     "gestureHintCreate": "Pulsación larga en un área vacía para crear un evento",
     "gestureHintsOk": "Entendido",
     "previousYear": "Año anterior",
-    "nextYear": "Año siguiente"
+    "nextYear": "Año siguiente",
+    "a11y": {
+      "openEvent": "Abrir detalles del evento",
+      "taskDone": "completada",
+      "cancelled": "cancelado",
+      "tentative": "provisional"
+    }
   },
   "task": {
     "pending": "Tarea",

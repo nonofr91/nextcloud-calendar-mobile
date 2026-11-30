@@ -7,6 +7,7 @@ import type { CalendarEvent } from '@/types';
 import type { GridEvent } from '../utils/toGridEvents';
 import { contrastFor } from '../utils/eventInk';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
+import { useTranslation } from 'react-i18next';
 import { LONG_PRESS_MS } from '../constants';
 import { MIN_RESIZE_DURATION_MIN } from '../utils/hitTest';
 
@@ -30,6 +31,7 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
   const color = event.color;
   const ink = contrastFor(color);
   const { formatTime } = useTimeFormat();
+  const { t } = useTranslation();
   const durationMin = dayjs(event.end).diff(event.start, 'minute');
   const full = event._event;
   const resizable =
@@ -57,6 +59,12 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
   return (
     <TouchableOpacity
       testID={`event-box-${event._event.uid}`}
+      accessibilityRole="button"
+      accessibilityLabel={
+        `${event.title}, ${formatTime(event.start)} – ${formatTime(event.end)}`
+        + (isTask && taskDone ? `, ${t('calendar.a11y.taskDone')}` : '')
+      }
+      accessibilityHint={t('calendar.a11y.openEvent')}
       onPressIn={() => { pressedAt.current = Date.now(); }}
       onPress={() => {
         if (Date.now() - pressedAt.current < LONG_PRESS_MS) onPress(event);

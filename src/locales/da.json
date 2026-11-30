@@ -100,7 +100,13 @@
     "gestureHintCreate": "Langt tryk på et tomt område for at oprette en begivenhed",
     "gestureHintsOk": "Forstået",
     "previousYear": "Forrige år",
-    "nextYear": "Næste år"
+    "nextYear": "Næste år",
+    "a11y": {
+      "openEvent": "Åbn begivenhedsdetaljer",
+      "taskDone": "fuldført",
+      "cancelled": "annulleret",
+      "tentative": "foreløbig"
+    }
   },
   "task": {
     "pending": "Opgave",

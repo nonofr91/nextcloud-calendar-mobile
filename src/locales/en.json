@@ -100,7 +100,13 @@
     "gestureHintCreate": "Long-press an empty area to create an event",
     "gestureHintsOk": "Got it",
     "previousYear": "Previous year",
-    "nextYear": "Next year"
+    "nextYear": "Next year",
+    "a11y": {
+      "openEvent": "Open event details",
+      "taskDone": "completed",
+      "cancelled": "cancelled",
+      "tentative": "tentative"
+    }
   },
   "task": {
     "pending": "Task",
