@@ -238,7 +238,11 @@
     "discardTitle": "Änderungen verwerfen?",
     "discardMessage": "Ihre Eingabe wurde nicht gespeichert. Wenn Sie verlassen, geht sie verloren.",
     "discardKeepEditing": "Weiter bearbeiten",
-    "discardQuit": "Ohne Speichern verlassen"
+    "discardQuit": "Ohne Speichern verlassen",
+    "shareEvent": "Termin teilen",
+    "shareEventDescription": "Als .ics-Datei über das Teilen-Menü gesendet",
+    "shareFailed": "Teilen ist derzeit nicht möglich",
+    "shareEventSeriesDescription": "Die Datei enthält die gesamte Serie"
   },
   "import": {
     "title": "Import Event",

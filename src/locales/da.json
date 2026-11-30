@@ -238,7 +238,11 @@
     "discardTitle": "Kassér ændringer?",
     "discardMessage": "Dit input er ikke gemt. Hvis du forlader, går det tabt.",
     "discardKeepEditing": "Fortsæt redigering",
-    "discardQuit": "Forlad uden at gemme"
+    "discardQuit": "Forlad uden at gemme",
+    "shareEvent": "Del begivenhed",
+    "shareEventDescription": "Sendt som .ics-fil via delingsarket",
+    "shareFailed": "Deling er ikke mulig lige nu",
+    "shareEventSeriesDescription": "Filen indeholder hele serien"
   },
   "import": {
     "title": "Importér begivenhed",

@@ -22,7 +22,7 @@ function Sheet({ visible, onClose, title, children }: SheetProps) {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <AnimatedPressable animated={false} onPress={onClose} style={styles.backdrop}>
+      <AnimatedPressable animated={false} accessible={false} onPress={onClose} style={styles.backdrop}>
         <View
           onStartShouldSetResponder={() => true}
           style={[
