@@ -5,7 +5,7 @@ import type { CalendarEvent } from '@/types';
 import { getDatabaseInstance } from './DatabaseProvider';
 import { mapEventToShared } from './mappers/event';
 import Event from './models/Event';
-import { markPending } from './pendingWrites';
+import { markPending, releasePending } from './pendingWrites';
 import { eventKey, prepareCreateEvent, seriesBaseUid, serializeAlarms, serializeGeo, writeEvent } from './sync';
 import { safeWrite } from './utils/safeTransaction';
 
@@ -159,8 +159,18 @@ export async function removeWhere(
     const rows = await events().query(Q.where('account_id', accountId)).fetch();
     const target = rows.filter((r) => predicate(mapEventToShared(r)));
     removed = target.map(mapEventToShared);
-    if (opts?.trackPending !== false) markPending(target.map(keyOf));
-    await db.batch(target.map((r) => r.prepareMarkAsDeleted()));
+    const track = opts?.trackPending !== false;
+    const keys = target.map(keyOf);
+    if (track) markPending(keys);
+    try {
+      await db.batch(target.map((r) => r.prepareMarkAsDeleted()));
+    } catch (error) {
+      // Batch rejeté : rien n'a été supprimé — les clés ne doivent pas rester
+      // marquées, sinon la synchro ignorerait ces événements survivants
+      // indéfiniment (plus jamais mises à jour ni re-téléchargés).
+      if (track) releasePending(keys);
+      throw error;
+    }
   }, 15000, 'removeWhere');
   return removed;
 }

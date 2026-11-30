@@ -18,7 +18,7 @@ import type { CalendarEvent } from '@/types';
 const RETRY_DELAYS_MS = [15000, 30000, 60000];
 const AGENDA_RECENTER_MARGIN_DAYS = 30;
 
-export function useCalendarData(date: Date, agendaEnabled = false) {
+export function useCalendarData(date: Date) {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const hiddenCalendarIds = useCalendarStore((s) => s.hiddenCalendarIds);
   const showCompletedTasks = useCalendarStore((s) => s.showCompletedTasks);
@@ -28,14 +28,23 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
 
   const year = dayjs(date).year();
   const month = dayjs(date).month();
+  // Fenêtre de SYNCHRO — inchangée : mois visible ±1 mois, delta tokens la
+  // rendent cheap. Découplée de la fenêtre de requête locale ci-dessous.
   const { start, end } = useMemo(() => monthRange(date), [year, month]);
 
-  const dbEvents = useEventsForRange(activeAccountId ?? '', start, end);
-  const agendaMonth = dayjs(date).startOf('month').valueOf();
-  const agendaRangeRef = useRef<{ start: Date; end: Date } | null>(null);
-  const agendaRange = useMemo(() => {
-    const center = dayjs(agendaMonth);
-    const current = agendaRangeRef.current;
+  // Fenêtre de REQUÊTE locale unique, partagée par la grille mois et l'agenda.
+  // Re-centrée seulement quand le centre approche à moins de 30 j d'un bord
+  // (≈90 j de navigation dans une direction) — avant, la fenêtre mois glissait
+  // à CHAQUE franchissement de mois et imposait deux re-souscriptions sqlite
+  // (~740 ms de first emit chacune sous congestion scroll, mesuré émulateur).
+  // Le rayon 120 j garantit la couverture du mois visible ±1 même à dérive
+  // maximale (60 j de dérive + 45 j de reach < 120 j). Le surcoût en rows est
+  // borné par la couverture de synchro locale, pas par la fenêtre.
+  const centerMonth = dayjs(date).startOf('month').valueOf();
+  const queryRangeRef = useRef<{ start: Date; end: Date } | null>(null);
+  const queryRange = useMemo(() => {
+    const center = dayjs(centerMonth);
+    const current = queryRangeRef.current;
     if (current) {
       const daysSinceStart = center.diff(dayjs(current.start), 'day');
       const daysUntilEnd = dayjs(current.end).diff(center.endOf('month'), 'day');
@@ -50,12 +59,10 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       start: center.subtract(AGENDA_QUERY_RADIUS_DAYS, 'day').startOf('day').toDate(),
       end: center.add(AGENDA_QUERY_RADIUS_DAYS, 'day').endOf('day').toDate(),
     };
-    agendaRangeRef.current = next;
+    queryRangeRef.current = next;
     return next;
-  }, [agendaMonth]);
-  const agendaDbEvents = useEventsForRange(
-    agendaEnabled ? activeAccountId ?? '' : '', agendaRange.start, agendaRange.end,
-  );
+  }, [centerMonth]);
+  const dbEvents = useEventsForRange(activeAccountId ?? '', queryRange.start, queryRange.end);
 
   const [syncing, setSyncing] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -215,7 +222,8 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
     );
   }, [hiddenCalendarIds, showCompletedTasks, calendars]);
   const allEvents = useMemo(() => prepare(dbEvents), [prepare, dbEvents]);
-  const agendaEvents = useMemo(() => prepare(agendaDbEvents), [prepare, agendaDbEvents]);
+  // Fenêtre de requête unifiée : grille et agenda lisent les mêmes rows.
+  const agendaEvents = allEvents;
 
   const hadEventsRef = useRef(false);
   const syncSettledRef = useRef(false);
@@ -235,7 +243,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   // Tant que la première synchro de la fenêtre n'a pas répondu, les libellés
   // « Aucun événement » sont des mensonges en attente : on les masque et on
   // montre des skeletons à la place (batch F — clignotement).
-  const eventsUncertain = syncing && (agendaEnabled ? agendaEvents.length === 0 : allEvents.length === 0);
+  const eventsUncertain = syncing && allEvents.length === 0;
   const showSmallLoader = (syncing || calsFetching) && !showFullOverlay && !userRefreshing;
 
   return { activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, syncing, eventsUncertain, userRefreshing, syncFailed, retrySync };

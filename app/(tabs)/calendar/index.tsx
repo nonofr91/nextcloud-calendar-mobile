@@ -94,7 +94,7 @@ export default function CalendarScreen() {
   const { hourRowHeight, cellHeight, commitZoom } = useZoom();
   const {
     activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, userRefreshing, eventsUncertain, retrySync,
-  } = useCalendarData(fetchDate, viewMode === 'schedule');
+  } = useCalendarData(fetchDate);
   useForegroundAutoSync();
   const insets = useSafeAreaInsets();
   const drawer = useCalendarDrawer();

@@ -496,11 +496,48 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
   );
 }
 
+// Suppressions en vol par série (accountId|baseUid) — le toast étant affiché
+// avant l'atterrissage de l'écriture, la row reste visible et re-ouvrable
+// pendant la fenêtre de congestion. Sans garde, une seconde suppression
+// remplace le premier toast → le dismiss 'replaced' commit la première
+// suppression serveur, et l'undo du second toast ne réinsère rien (la row a
+// déjà été retirée par la première écriture) — perte de données sans recours.
+const deletionsInFlight = new Set<string>();
+
 export function useDeleteEvent(account: Account) {
   const { showToast } = useToast();
   return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }, boolean>(
     useCallback(async ({ event, scope = 'all' }) => {
       const base = seriesBaseUid(event.uid);
+      // Matrice de garde par scope — le design supporte les suppressions
+      // concurrentes d'occurrences DISTINCTES d'une même série (les commits
+      // relisent le master frais via enqueueForResource) : seules sont bloquées
+      // les combinaisons qui s'écrasent mutuellement. Clés occurrence pour
+      // scope 'this', clé série '|*' sinon. Conflit si : même clé exacte, une
+      // suppression série en vol (toute demande), ou demande série avec une
+      // suppression d'occurrence en vol.
+      const seriesPrefix = `${account.id}|${base}`;
+      const seriesWide = scope !== 'this';
+      const guardKey = seriesWide
+        ? `${seriesPrefix}|*`
+        : `${seriesPrefix}|${occurrenceSlot(event).getTime()}`;
+      let conflict = deletionsInFlight.has(guardKey);
+      if (!conflict) {
+        // Préfixe délimité : sans le séparateur, la série « team-review »
+        // bloquerait « team » (startsWith naïf partageant un préfixe texte).
+        const prefixed = `${seriesPrefix}|`;
+        for (const k of deletionsInFlight) {
+          if (!k.startsWith(prefixed)) continue;
+          if (k.endsWith('|*') || seriesWide) { conflict = true; break; }
+        }
+      }
+      if (conflict) {
+        // Doublon en vol — le premier toast d'undo est encore visible et fait
+        // office de feedback. Fenêtre bornée à l'atterrissage de l'écriture :
+        // quelques secondes au pire sous congestion extrême.
+        return false;
+      }
+      deletionsInFlight.add(guardKey);
 
       // Suppression locale immédiate — le commit serveur est différé à la fin
       // de la fenêtre d'undo (toast). Annuler = réinsertion locale pure, sans
@@ -508,26 +545,62 @@ export function useDeleteEvent(account: Account) {
       // Les clés restent marquées pending pendant toute la fenêtre pour
       // empêcher la synchro de ressusciter l'événement (il existe encore
       // côté serveur tant que le commit n'a pas eu lieu).
-      let removed: CalendarEvent[] = [];
-      if (!event.isRecurring || scope === 'all') {
-        removed = await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
-      } else if (scope === 'thisAndFollowing') {
-        const from = occurrenceSlot(event).getTime();
-        removed = await removeWhere(
-          account.id,
-          (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+      //
+      // L'écriture n'est PAS awaitée avant le toast : sous congestion (scroll
+      // actif, synchro en cours) la file des writers watermelon peut la retarder
+      // de plusieurs secondes — le toast doit s'afficher tout de suite, la row
+      // disparaît dès que l'écriture atterrit. La file watermelon étant FIFO,
+      // undo/commit enchaînés sur `removal` s'exécutent forcément après la
+      // suppression, dans l'ordre correct ; si l'écriture échoue rien n'a été
+      // supprimé et insertEvents devient un no-op (dedup par clé).
+      let removalFailed = false;
+      const removal = (() => {
+        let write: Promise<CalendarEvent[]>;
+        if (!event.isRecurring || scope === 'all') {
+          write = removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
+        } else if (scope === 'thisAndFollowing') {
+          const from = occurrenceSlot(event).getTime();
+          write = removeWhere(
+            account.id,
+            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+          );
+        } else {
+          write = removeWhere(account.id, (e) => e.uid === event.uid);
+        }
+        // La garde ne couvre que la fenêtre où la row est encore visible et
+        // re-ouvrable — une fois l'écriture atterrie, l'événement disparaît de
+        // l'UI et la course devient physiquement impossible. La fenêtre d'undo
+        // restante n'a plus besoin de protection.
+        const releaseGuard = () => { deletionsInFlight.delete(guardKey); };
+        return write.then(
+          (rows) => { releaseGuard(); return rows; },
+          (error) => {
+            releaseGuard();
+            removalFailed = true;
+            console.warn('[useDeleteEvent] local removal failed:', String(error));
+            showToast({
+              type: 'error',
+              message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+            });
+            return [] as CalendarEvent[];
+          },
         );
-      } else {
-        removed = await removeWhere(account.id, (e) => e.uid === event.uid);
-      }
-      const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+      })();
 
       const undo = async () => {
+        const removed = await removal;
         await insertEvents(removed, { trackPending: false });
-        releasePending(marked);
+        releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
       };
 
       const commit = async () => {
+        const removed = await removal;
+        // Échec de l'écriture locale : rien n'a été supprimé ni capturé — le
+        // commit est abandonné, sinon le toast erreur (qui remplace le toast
+        // d'undo et déclenche ce dismiss 'replaced') supprimerait l'événement
+        // côté serveur malgré le message d'échec, sans possibilité d'undo.
+        if (removalFailed) return;
+        const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
         try {
           // Sérialisé par ressource : deux suppressions d'occurrences de la
           // même série en fenêtre d'undo simultanée relisent chacune la série

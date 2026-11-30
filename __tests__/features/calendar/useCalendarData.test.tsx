@@ -130,9 +130,10 @@ describe('useCalendarData loading overlay', () => {
   });
 
   it('keeps the agenda database observation bounded around the visible date', () => {
-    renderHook(() => useCalendarData(new Date('2026-06-15T12:00:00Z'), true));
+    renderHook(() => useCalendarData(new Date('2026-06-15T12:00:00Z')));
 
-    const agendaCall = (useEventsForRange as jest.Mock).mock.calls[1];
+    // Fenêtre unifiée : une seule souscription sert grille et agenda.
+    const agendaCall = (useEventsForRange as jest.Mock).mock.calls[0];
     const [, start, end] = agendaCall;
     const days = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
 
@@ -146,7 +147,7 @@ it('does not re-center the agenda window within the margin, re-centers beyond it
       .filter(({ start, end }) => (end.getTime() - start.getTime()) > 200 * 86400000);
 
     const { rerender } = renderHook(
-      ({ date }: { date: Date }) => useCalendarData(date, true),
+      ({ date }: { date: Date }) => useCalendarData(date),
       { initialProps: { date: new Date('2026-06-15T12:00:00Z') } },
     );
     const initial = wideWindows().at(-1)!;

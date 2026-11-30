@@ -197,6 +197,234 @@ describe('useDeleteEvent — undo différé', () => {
 
     expect(mockedDeleteEvent).toHaveBeenCalledWith(account, event.href);
   });
+
+  it('toast affiché pendant que l\'écriture locale est encore en file (perf — découplage feedback/durabilité)', async () => {
+    // Écriture locale bloquée : simule la congestion de la file watermelon.
+    // Le toast doit être visible AVANT que removeWhere ne resolve — avec
+    // l'ancien ordre (await removeWhere puis toast) ce test échoue.
+    let resolveRemoval: (rows: CalendarEvent[]) => void = () => undefined;
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>((resolve) => { resolveRemoval = resolve; }),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    let settled = false;
+    await act(async () => {
+      void result.current.mutateAsync({ event }).then(() => { settled = true; });
+      await Promise.resolve();
+    });
+
+    expect(mockedRemove).toHaveBeenCalled();
+    // Le toast est déjà visible alors que l'écriture n'a pas abouti.
+    expect(mockShowToast).toHaveBeenCalled();
+    const toast = lastToast();
+    expect(toast.type).toBe('success');
+    // mutateAsync ne resolve qu'après le setup du toast — l'écriture reste en vol.
+    expect(settled).toBe(true);
+
+    // Undo tapé pendant que la suppression est encore en file : la réinsertion
+    // doit attendre la fin de l'écriture (ordering FIFO), sans crash.
+    await act(async () => {
+      toast.onDismiss?.('action');
+      const undoing = toast.onAction?.();
+      resolveRemoval([event]);
+      await undoing;
+    });
+
+    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+    expect(mockedRelease).toHaveBeenCalled();
+  });
+
+  it('échec de l\'écriture locale → commit serveur JAMAIS déclenché au dismiss (régression review)', async () => {
+    // Le toast erreur remplace le toast d'undo — le dismiss 'replaced' ne doit
+    // pas commit la suppression serveur : rien n'a été supprimé localement,
+    // l'événement doit survivre côté serveur.
+    mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+    expect(lastToast().type).toBe('error');
+
+    // Le toast erreur a remplacé le toast succès → onDismiss('replaced') a déjà
+    // été déclenché par le provider. On simule la fin de fenêtre pour couvrir
+    // aussi 'timeout' : dans tous les cas aucun appel serveur.
+    const successToast = mockShowToast.mock.calls[0][0] as CapturedToast;
+    await act(async () => {
+      successToast.onDismiss?.('timeout');
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('double suppression en vol → la seconde est un no-op (garde anti-course, régression review)', async () => {
+    // Première écriture bloquée en file : la row reste visible et re-ouvrable.
+    let resolveRemoval: (rows: CalendarEvent[]) => void = () => undefined;
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>((resolve) => { resolveRemoval = resolve; }),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      void result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+
+    // Seconde suppression pendant que la première est en vol : no-op —
+    // sinon le remplacement du toast committerait la première suppression
+    // serveur et l'undo du second toast ne réinsèrerait rien.
+    let secondResult: boolean | undefined;
+    await act(async () => {
+      secondResult = await result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+    expect(secondResult).toBe(false);
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+
+    // Undo de la première suppression : la garde est libérée.
+    const toast = lastToast();
+    await act(async () => {
+      toast.onDismiss?.('action');
+      const undoing = toast.onAction?.();
+      resolveRemoval([event]);
+      await undoing;
+    });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+
+    // Après résolution, une nouvelle suppression est de nouveau possible.
+    mockedRemove.mockImplementation(async () => [event]);
+    let thirdResult: boolean | undefined;
+    await act(async () => {
+      thirdResult = await result.current.mutateAsync({ event });
+    });
+    expect(thirdResult).toBe(true);
+    expect(mockedRemove).toHaveBeenCalledTimes(2);
+  });
+
+  it('suppressions concurrentes d\'occurrences DISTINCTES autorisées (matrice de garde)', async () => {
+    // Le design supporte deux suppressions scope 'this' sur des occurrences
+    // différentes de la même série — les commits relisent le master frais
+    // via enqueueForResource. La garde ne doit bloquer que le même occurrence.
+    // Uids réalistes du parseur de récurrence : base_occ_<slot> — chaque
+    // occurrence a son propre uid, la clé de garde dépend du slot temporel.
+    const occA = { ...event, isRecurring: true, uid: 'serie-1_occ_20260310', dtstart: new Date('2026-03-10T14:00:00Z') };
+    const occB = { ...event, isRecurring: true, uid: 'serie-1_occ_20260311', dtstart: new Date('2026-03-11T14:00:00Z') };
+    // Mock conscient du prédicat : vérifie que chaque suppression cible la
+    // bonne row — sinon le test passerait même si les deux requêtes
+    // supprimaient la même occurrence.
+    const targetedUids: string[] = [];
+    mockedRemove.mockImplementation(async (_accountId, predicate) => {
+      const victims = [occA, occB].filter((e) => predicate(e));
+      for (const v of victims) targetedUids.push(v.uid);
+      return new Promise<CalendarEvent[]>(() => {});
+    });
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    let resA: boolean | undefined;
+    let resB: boolean | undefined;
+    await act(async () => {
+      resA = await result.current.mutateAsync({ event: occA, scope: 'this' });
+    });
+    await act(async () => {
+      resB = await result.current.mutateAsync({ event: occB, scope: 'this' });
+    });
+    expect(resA).toBe(true);
+    // Occurrence différente : autorisée malgré la première en vol.
+    expect(resB).toBe(true);
+    expect(mockedRemove).toHaveBeenCalledTimes(2);
+    // scope 'this' cible l'uid exact de l'occurrence — chacune la sienne.
+    expect(targetedUids).toEqual(['serie-1_occ_20260310', 'serie-1_occ_20260311']);
+  });
+
+  it('même occurrence deux fois → la seconde est bloquée (matrice de garde)', async () => {
+    const master = { ...event, isRecurring: true, uid: 'serie-2' };
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>(() => {}),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event: master, scope: 'this' });
+    });
+    let second: boolean | undefined;
+    await act(async () => {
+      second = await result.current.mutateAsync({ event: master, scope: 'this' });
+    });
+    expect(second).toBe(false);
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('occurrence en vol puis suppression série → bloquée (matrice de garde)', async () => {
+    const master = { ...event, isRecurring: true, uid: 'serie-3' };
+    mockedRemove.mockImplementation(
+      () => new Promise<CalendarEvent[]>(() => {}),
+    );
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event: master, scope: 'this' });
+    });
+    let seriesDelete: boolean | undefined;
+    await act(async () => {
+      seriesDelete = await result.current.mutateAsync({ event: master, scope: 'all' });
+    });
+    expect(seriesDelete).toBe(false);
+    expect(mockedRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('séries à ids superposés : suppression de « team-review » ne bloque pas « team »', async () => {
+    // Régression round 4 — le startsWith naïf partageait un préfixe texte.
+    const teamReview = { ...event, uid: 'team-review', summary: 'Team review' };
+    const team = { ...event, uid: 'team', summary: 'Team' };
+    const victims: string[] = [];
+    mockedRemove.mockImplementation(async (_accountId, predicate) => {
+      for (const e of [teamReview, team]) if (predicate(e)) victims.push(e.uid);
+      return new Promise<CalendarEvent[]>(() => {});
+    });
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event: teamReview, scope: 'all' });
+    });
+    let resTeam: boolean | undefined;
+    await act(async () => {
+      resTeam = await result.current.mutateAsync({ event: team, scope: 'all' });
+    });
+    expect(resTeam).toBe(true);
+    expect(victims).toContain('team');
+  });
+
+  it('échec de l\'écriture locale → toast erreur affiché, undo no-op sans crash', async () => {
+    mockedRemove.mockRejectedValueOnce(new Error('sqlite locked'));
+    const { result } = renderHook(() => useDeleteEvent(account));
+
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+      await Promise.resolve();
+    });
+
+    // Le toast succès a été affiché immédiatement, puis l'échec de l'écriture
+    // locale affiche un toast erreur (la row n'a jamais été supprimée).
+    expect(lastToast().type).toBe('error');
+
+    // Undo sur une suppression qui n'a jamais eu lieu : réinsertion vide,
+    // aucun crash, aucun release de clés.
+    const successToast = mockShowToast.mock.calls[0][0] as CapturedToast;
+    mockShowToast.mockClear();
+    await act(async () => {
+      successToast.onDismiss?.('action');
+      await successToast.onAction?.();
+    });
+    expect(mockedInsert).toHaveBeenCalledWith([], { trackPending: false });
+    expect(mockedRelease).toHaveBeenCalledWith([]);
+  });
 });
 
 describe('useCreateEvent — undo de création', () => {

@@ -171,6 +171,47 @@ describe('useEventsForRange', () => {
     expect(result.current).toBe(firstReference);
   });
 
+  it('does not dedup a transition from unique to duplicate keys ([A,B] → [A,A])', async () => {
+    const start = new Date('2026-08-25T08:00:00.000Z');
+    const end = new Date('2026-08-25T20:00:00.000Z');
+    const { result } = renderHook(() => useEventsForRange('a1', start, end));
+    const rowA = { ...makeRow('e1', Date.parse('2026-08-25T10:00:00.000Z'), Date.parse('2026-08-25T11:00:00.000Z')), id: 'wm-1' };
+    const rowB = { ...makeRow('e2', Date.parse('2026-08-25T12:00:00.000Z'), Date.parse('2026-08-25T13:00:00.000Z')), id: 'wm-2' };
+
+    act(() => { eventsSubject.next([rowA, rowB]); });
+    await waitFor(() => expect(result.current).toHaveLength(2));
+    const firstReference = result.current;
+
+    // B disparaît et A est dupliqué : les deux rows entrantes partagent la clé
+    // de A — sans détection de collision entrante, chacune matcherait le
+    // snapshot de A et la disparition de B serait masquée.
+    const dupA2 = { ...rowA, id: 'wm-3' };
+    act(() => { eventsSubject.next([rowA, dupA2]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(result.current).not.toBe(firstReference);
+  });
+
+  it('never dedups when rows share a business key (collision safety)', async () => {
+    const start = new Date('2026-08-25T08:00:00.000Z');
+    const end = new Date('2026-08-25T20:00:00.000Z');
+    const { result } = renderHook(() => useEventsForRange('a1', start, end));
+    // Deux rows au contenu identique PARTAGENT la clé métier (uid identique —
+    // import en double ou donnée corrompue) : la dédup par clé ne peut pas les
+    // distinguer et doit s'effacer plutôt que risquer de sauter un changement.
+    const dupA = { ...makeRow('e1', Date.parse('2026-08-25T10:00:00.000Z'), Date.parse('2026-08-25T11:00:00.000Z')), id: 'wm-1' };
+    const dupB = { ...makeRow('e1', Date.parse('2026-08-25T10:00:00.000Z'), Date.parse('2026-08-25T11:00:00.000Z')), id: 'wm-2' };
+
+    act(() => { eventsSubject.next([dupA, dupB]); });
+    await waitFor(() => expect(result.current).toHaveLength(2));
+    const firstReference = result.current;
+
+    // Réémission à contenu strictement identique : sans la protection
+    // collision, la dédup conserverait la référence — ici elle doit s'effacer.
+    act(() => { eventsSubject.next([dupA, dupB]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(result.current).not.toBe(firstReference);
+  });
+
   it('updates when only the alarms column changes (multi-alarm edit)', async () => {
     const start = new Date('2026-08-25T08:00:00.000Z');
     const end = new Date('2026-08-25T20:00:00.000Z');
