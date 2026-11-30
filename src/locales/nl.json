@@ -238,7 +238,10 @@
     "discardTitle": "Wijzigingen verwerpen?",
     "discardMessage": "Je invoer is niet opgeslagen. Als je weggaat, gaat deze verloren.",
     "discardKeepEditing": "Verder bewerken",
-    "discardQuit": "Verlaten zonder opslaan"
+    "discardQuit": "Verlaten zonder opslaan",
+    "shareEvent": "Afspraak delen",
+    "shareEventDescription": "Verzonden als .ics-bestand via het deelvenster",
+    "shareFailed": "Delen is nu niet mogelijk"
   },
   "import": {
     "title": "Afspraak importeren",

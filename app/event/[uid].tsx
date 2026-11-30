@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert, Text, Linking, ActionSheetIOS, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, Text, Linking } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { haptic } from '@/utils/haptics';
@@ -38,7 +38,9 @@ import {
   isOpenableAttachment,
   openAttachment,
 } from '@/features/event/utils/attachments';
-import { askRecurrenceScope, type RecurrenceScopeStrings } from '@/features/event/recurrenceScope';
+import { useRecurrenceScopePrompt } from '@/features/event/components/useRecurrenceScopePrompt';
+import { EventActionsSheet } from '@/features/event/components/EventActionsSheet';
+import { shareEventIcs } from '@/features/event/utils/shareEvent';
 import { decideMoveEventScope } from '@/features/calendar/utils/moveEventScope';
 import {
   TIMED_ALERTS, ALL_DAY_ALERTS, ALL_DAY_HOUR, timedAlertLabelKey, allDayAlertLabelKey,
@@ -108,13 +110,9 @@ export default function EventDetailScreen() {
     await openMaps(event.location, coordinates?.lat, coordinates?.lon);
   }, [event?.location, coordinates]);
 
-  const recurrenceScopeStrings: RecurrenceScopeStrings = {
-    message: t('event.recurrenceScopeMessage'),
-    thisOnly: t('event.scopeThisOnly'),
-    thisAndFollowing: t('event.scopeThisAndFollowingBtn'),
-    all: t('event.scopeAllEvents'),
-    cancel: t('common.cancel'),
-  };
+  const scopePrompt = useRecurrenceScopePrompt();
+  const [actionsVisible, setActionsVisible] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   function handleEdit() {
     if (!event) return;
@@ -127,7 +125,7 @@ export default function EventDetailScreen() {
       }
       return;
     }
-    askRecurrenceScope(t('event.editEvent'), recurrenceScopeStrings, (scope) => {
+    scopePrompt.ask(t('event.editEvent'), (scope) => {
       router.push({ pathname: `/event/edit/${uid}`, params: { scope } });
     });
   }
@@ -146,7 +144,7 @@ export default function EventDetailScreen() {
     };
 
     if (event.isRecurring) {
-      askRecurrenceScope(t('event.deleteEvent'), recurrenceScopeStrings, doDelete);
+      scopePrompt.ask(t('event.deleteEvent'), doDelete);
     } else {
       doDelete('all');
     }
@@ -160,21 +158,19 @@ export default function EventDetailScreen() {
   }
 
   function handleMoreActions() {
-    const duplicateLabel = t('event.duplicateEvent');
-    const cancelLabel = t('common.cancel');
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: [duplicateLabel, cancelLabel], cancelButtonIndex: 1 },
-        (buttonIndex) => {
-          if (buttonIndex === 0) void handleDuplicate();
-        },
-      );
-      return;
+    setActionsVisible(true);
+  }
+
+  async function handleShare() {
+    if (!event || !activeAccount || sharing) return;
+    setSharing(true);
+    try {
+      await shareEventIcs(activeAccount, event);
+    } catch {
+      Alert.alert(t('event.shareFailed'));
+    } finally {
+      setSharing(false);
     }
-    Alert.alert(event?.summary ?? '', undefined, [
-      { text: duplicateLabel, onPress: () => void handleDuplicate() },
-      { text: cancelLabel, style: 'cancel' },
-    ]);
   }
 
   const recurrenceLabel = useMemo(() => {
@@ -257,7 +253,7 @@ export default function EventDetailScreen() {
                 testID="event-detail-more"
                 glass round size={40}
                 onPress={handleMoreActions}
-                disabled={duplicateMutation.isPending || deleteMutation.isPending}
+                disabled={duplicateMutation.isPending || deleteMutation.isPending || sharing}
                 accessibilityLabel={t('event.moreActions')}
               >
                 <Ellipsis size={20} color={theme.colors.primary} />
@@ -510,6 +506,14 @@ export default function EventDetailScreen() {
             />
           </Stack>
         )}
+              <EventActionsSheet
+          visible={actionsVisible}
+          onClose={() => setActionsVisible(false)}
+          onDuplicate={() => void handleDuplicate()}
+          onShare={() => void handleShare()}
+          shareDisabled={sharing}
+        />
+        {scopePrompt.sheet}
       </SafeAreaView>
     </ViewContainer>
   );

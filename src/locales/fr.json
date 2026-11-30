@@ -238,7 +238,10 @@
     "discardTitle": "Abandonner les modifications ?",
     "discardMessage": "Votre saisie n'a pas été enregistrée. Si vous quittez, elle sera perdue.",
     "discardKeepEditing": "Continuer l'édition",
-    "discardQuit": "Quitter sans enregistrer"
+    "discardQuit": "Quitter sans enregistrer",
+    "shareEvent": "Partager l'événement",
+    "shareEventDescription": "Fichier .ics envoyé via la feuille de partage",
+    "shareFailed": "Partage impossible pour le moment"
   },
   "import": {
     "title": "Importer un événement",

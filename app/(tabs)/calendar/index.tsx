@@ -39,7 +39,7 @@ import { CalendarUnavailable } from '@/features/calendar/components/CalendarUnav
 import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
 import { fetchEventIcs } from '@/services/nextcloud/caldav';
 import { useToast } from '@/ui/toast/ToastProvider';
-import { askRecurrenceScope } from '@/features/event/recurrenceScope';
+import { useRecurrenceScopePrompt } from '@/features/event/components/useRecurrenceScopePrompt';
 
 dayjs.extend(isoWeek);
 
@@ -122,19 +122,10 @@ export default function CalendarScreen() {
   );
 
   const { showToast } = useToast();
+  const scopePrompt = useRecurrenceScopePrompt();
   const updateMutation = useUpdateEvent(activeAccount!, calendars);
   const { mutateAsync } = updateMutation;
 
-  const recurrenceScopeStrings = useMemo(
-    () => ({
-      message: t('event.recurrenceScopeMessage'),
-      thisOnly: t('event.scopeThisOnly'),
-      thisAndFollowing: t('event.scopeThisAndFollowingBtn'),
-      all: t('event.scopeAllEvents'),
-      cancel: t('common.cancel'),
-    }),
-    [t]
-  );
 
   const handleMoveEvent = useCallback(
     (gridEvent: GridEvent, nextStart: Date, nextEnd: Date) => {
@@ -185,12 +176,12 @@ export default function CalendarScreen() {
       };
       const decision = decideMoveEventScope(event);
       if (decision.kind === 'prompt') {
-        askRecurrenceScope(t('event.editEvent'), recurrenceScopeStrings, apply);
+        scopePrompt.ask(t('event.editEvent'), apply);
         return;
       }
       apply(decision.scope);
     },
-    [activeAccount, mutateAsync, t, recurrenceScopeStrings, showToast]
+    [activeAccount, mutateAsync, t, scopePrompt, showToast]
   );
 
   const isToday = viewMode === 'schedule'
@@ -355,6 +346,7 @@ export default function CalendarScreen() {
           router.push('/(tabs)/settings');
         }}
       />
+          {scopePrompt.sheet}
     </ViewContainer>
   );
 }

@@ -238,7 +238,10 @@
     "discardTitle": "Scartare le modifiche?",
     "discardMessage": "I dati inseriti non sono stati salvati. Se esci, andranno persi.",
     "discardKeepEditing": "Continua l'editing",
-    "discardQuit": "Esci senza salvare"
+    "discardQuit": "Esci senza salvare",
+    "shareEvent": "Condividi evento",
+    "shareEventDescription": "Inviato come file .ics tramite il foglio di condivisione",
+    "shareFailed": "Condivisione non possibile al momento"
   },
   "import": {
     "title": "Import Event",

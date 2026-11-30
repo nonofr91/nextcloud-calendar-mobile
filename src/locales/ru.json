@@ -238,7 +238,10 @@
     "discardTitle": "Отменить изменения?",
     "discardMessage": "Ваши изменения не сохранены. Если вы выйдете, они будут потеряны.",
     "discardKeepEditing": "Продолжить редактирование",
-    "discardQuit": "Выйти без сохранения"
+    "discardQuit": "Выйти без сохранения",
+    "shareEvent": "Поделиться событием",
+    "shareEventDescription": "Отправляется как файл .ics через меню «Поделиться»",
+    "shareFailed": "Сейчас поделиться невозможно"
   },
   "import": {
     "title": "Import Event",

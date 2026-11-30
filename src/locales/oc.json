@@ -233,7 +233,10 @@
     "discardTitle": "Abandonar las modificacions ?",
     "discardMessage": "Vòstra entrada es pas estada enregistrada. Se quitatz, serà perduda.",
     "discardKeepEditing": "Contunhar l'edicion",
-    "discardQuit": "Quitar sens enregistrar"
+    "discardQuit": "Quitar sens enregistrar",
+    "shareEvent": "Partajar l'eveniment",
+    "shareEventDescription": "Mandat coma fichièr .ics via la fuèlha de partatge",
+    "shareFailed": "Lo partatge es pas possible pel moment"
   },
   "import": {
     "title": "Importar un eveniment",

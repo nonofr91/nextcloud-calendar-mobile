@@ -238,7 +238,10 @@
     "discardTitle": "Discard changes?",
     "discardMessage": "Your input has not been saved. If you leave, it will be lost.",
     "discardKeepEditing": "Keep editing",
-    "discardQuit": "Leave without saving"
+    "discardQuit": "Leave without saving",
+    "shareEvent": "Share event",
+    "shareEventDescription": "Sent as an .ics file through the share sheet",
+    "shareFailed": "Sharing is not possible right now"
   },
   "import": {
     "title": "Import Event",

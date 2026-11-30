@@ -238,7 +238,10 @@
     "discardTitle": "Descartar alterações?",
     "discardMessage": "Os dados introduzidos não foram guardados. Se sair, serão perdidos.",
     "discardKeepEditing": "Continuar a editar",
-    "discardQuit": "Sair sem guardar"
+    "discardQuit": "Sair sem guardar",
+    "shareEvent": "Partilhar evento",
+    "shareEventDescription": "Enviado como ficheiro .ics através da folha de partilha",
+    "shareFailed": "Não é possível partilhar de momento"
   },
   "import": {
     "title": "Importar evento",
