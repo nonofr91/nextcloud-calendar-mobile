@@ -100,7 +100,13 @@
     "gestureHintCreate": "Laang op eng eidel Beräich drécken fir en Evenement ze erstellen",
     "gestureHintsOk": "Verstan",
     "previousYear": "Virgängt Joer",
-    "nextYear": "Nächst Joer"
+    "nextYear": "Nächst Joer",
+    "a11y": {
+      "openEvent": "Evenement-Detailer opmaachen",
+      "taskDone": "erledigt",
+      "cancelled": "ofgesot",
+      "tentative": "virleefeg"
+    }
   },
   "task": {
     "pending": "Aufgab",

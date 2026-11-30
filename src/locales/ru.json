@@ -100,7 +100,13 @@
     "gestureHintCreate": "Долгое нажатие на пустую область создаёт событие",
     "gestureHintsOk": "Понятно",
     "previousYear": "Предыдущий год",
-    "nextYear": "Следующий год"
+    "nextYear": "Следующий год",
+    "a11y": {
+      "openEvent": "Открыть детали события",
+      "taskDone": "выполнена",
+      "cancelled": "отменено",
+      "tentative": "предварительно"
+    }
   },
   "task": {
     "pending": "Задача",

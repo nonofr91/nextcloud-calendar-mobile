@@ -100,7 +100,13 @@
     "gestureHintCreate": "Leeren Bereich lange drücken, um ein Ereignis zu erstellen",
     "gestureHintsOk": "Verstanden",
     "previousYear": "Vorheriges Jahr",
-    "nextYear": "Nächstes Jahr"
+    "nextYear": "Nächstes Jahr",
+    "a11y": {
+      "openEvent": "Termindetails öffnen",
+      "taskDone": "erledigt",
+      "cancelled": "abgesagt",
+      "tentative": "vorläufig"
+    }
   },
   "task": {
     "pending": "Aufgabe",
