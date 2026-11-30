@@ -519,6 +519,8 @@ export default function EventDetailScreen() {
           onShare={() => void handleShare()}
           shareDisabled={sharing}
           recurring={event?.isRecurring ?? false}
+          shareHidden={calendar?.isSubscribed ?? false}
+          duplicateHidden={(calendar?.isSubscribed ?? false) || (event?.isTask ?? false)}
         />
         {scopePrompt.sheet}</SafeAreaView>
     </ViewContainer>
