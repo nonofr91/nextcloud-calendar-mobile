@@ -25,6 +25,7 @@ interface Props {
   onVisibleDateChange?: (date: Date) => void;
   onRefresh?: () => void;
   refreshing?: boolean;
+  eventsUncertain?: boolean;
 }
 
 const HEADER_HEIGHT = 57;
@@ -39,14 +40,27 @@ const AGENDA_INITIAL_FUTURE_DAYS = 60;
 const AGENDA_EXTEND_DAYS = 60;
 const AGENDA_EDGE_THRESHOLD_PX = 600;
 
+
+function SkeletonRow({ theme }: { theme: Theme }) {
+  return (
+    <View testID="agenda-skeleton-row" style={[styles.skelRow, { borderLeftColor: theme.colors.borderSubtle, backgroundColor: theme.colors.surface }]}>
+      <View style={styles.skelLine}>
+        <View style={[styles.skelBar, { backgroundColor: theme.colors.borderSubtle, width: '55%' }]} />
+        <View style={[styles.skelBar, styles.skelBarSmall, { backgroundColor: theme.colors.borderSubtle, width: '35%' }]} />
+      </View>
+    </View>
+  );
+}
+
 interface DayHeaderProps {
   sectionDate: Date;
   hasEvents: boolean;
   theme: Theme;
   onPress: (d: Date) => void;
+  hideEmpty?: boolean;
 }
 
-const DayHeader = memo(({ sectionDate, hasEvents, theme, onPress }: DayHeaderProps) => {
+const DayHeader = memo(({ sectionDate, hasEvents, hideEmpty, theme, onPress }: DayHeaderProps) => {
   const { t } = useTranslation();
   const d = dayjs(sectionDate);
   const isToday = d.isSame(dayjs(), 'day');
@@ -67,7 +81,7 @@ const DayHeader = memo(({ sectionDate, hasEvents, theme, onPress }: DayHeaderPro
         </Text>
         {isToday && <Text style={[styles.todayLabel, { color: theme.colors.primary }]}>{t('calendar.today')}</Text>}
       </View>
-      {!hasEvents && (
+      {!hasEvents && !hideEmpty && (
         <Text style={[styles.noEvents, { color: theme.colors.textTertiary }]}>{t('calendar.noEvents')}</Text>
       )}
     </TouchableOpacity>
@@ -156,14 +170,19 @@ export interface AgendaViewHandle {
 
 type Row =
   | { type: 'header'; key: string; date: Date; hasEvents: boolean }
-  | { type: 'item'; key: string; date: Date; event: CalendarEvent };
+  | { type: 'item'; key: string; date: Date; event: CalendarEvent }
+  | { type: 'skeleton'; key: string; date: Date };
 
 const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
-  { events, onPressEvent, onPressCell, onVisibleDateChange, onRefresh, refreshing }, ref
+  { events, onPressEvent, onPressCell, onVisibleDateChange, onRefresh, refreshing, eventsUncertain }, ref
 ) {
   const theme = useTheme();
   const listRef = useRef<FlatList<Row>>(null);
   const todayKey = dayjs().format('YYYY-MM-DD');
+  // Fenêtre de rows centrée sur anchorKey : aujourd'hui au départ, ré-ancrée sur
+  // la cible quand un saut (go-to-date) sort de la fenêtre chargée.
+  const [anchorKey, setAnchorKey] = useState(todayKey);
+  const anchorKeyRef = useRef(anchorKey);
   const [rangeDays, setRangeDays] = useState({
     past: AGENDA_INITIAL_PAST_DAYS,
     future: AGENDA_INITIAL_FUTURE_DAYS,
@@ -173,11 +192,11 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
 
   const { rows, stickyIndices, offsets, todayIndex } = useMemo(() => {
     const t0 = performance.now();
-    const today = dayjs();
+    const anchor = dayjs(anchorKey);
     const sections = buildAgendaSections(
       events,
-      today.subtract(rangeDays.past, 'day').toDate(),
-      today.add(rangeDays.future, 'day').toDate(),
+      anchor.subtract(rangeDays.past, 'day').toDate(),
+      anchor.add(rangeDays.future, 'day').toDate(),
     );
     const t1 = performance.now();
     const out: Row[] = [];
@@ -196,6 +215,15 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
         y += EVENT_ROW_HEIGHT;
         out.push({ type: 'item', key: s.key, date: s.date, event: e });
       }
+      if (eventsUncertain && s.data.length === 0) {
+        const daysFromToday = Math.abs(dayjs(s.date).diff(dayjs(), 'day'));
+        const skelCount = daysFromToday <= 3 ? 2 : daysFromToday <= 7 ? 1 : 0;
+        for (let i = 0; i < skelCount; i += 1) {
+          offs.push(y);
+          y += EVENT_ROW_HEIGHT;
+          out.push({ type: 'skeleton', key: s.key, date: s.date });
+        }
+      }
     }
     const t2 = performance.now();
     console.log(
@@ -204,7 +232,7 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
       + ` events=${events.length} rows=${out.length}`,
     );
     return { rows: out, stickyIndices: sticky, offsets: offs, todayIndex: todayIdx };
-  }, [events, todayKey, rangeDays]);
+  }, [events, todayKey, rangeDays, anchorKey]);
 
   const getItemLayout = useCallback((data: ArrayLike<Row> | null | undefined, index: number) => ({
     length: data?.[index]?.type === 'header' ? HEADER_HEIGHT : EVENT_ROW_HEIGHT,
@@ -265,7 +293,8 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
     if (!pending || userScrollingRef.current) return;
     const headerOffset = offsetForKey(pending.key);
     if (headerOffset == null) {
-      pendingJumpRef.current = null;
+      // Clé absente des rows : transitoire quand un saut ré-ancre la fenêtre —
+      // scheduleJumpCheck réessaiera jusqu'à expiration du délai de vérification.
       return;
     }
     const target = headerOffset + pending.delta;
@@ -348,25 +377,37 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
   todayKeyRef.current = todayKey;
   const lastJumpAtRef = useRef(0);
 
+  const jumpToKey = useCallback((key: string) => {
+    const now = Date.now();
+    lastJumpAtRef.current = now;
+    userScrollingRef.current = false;
+    // Ré-ancrage : si la cible sort de la fenêtre chargée, on re-centre la fenêtre
+    // sur elle (sinon la clé n'existera jamais dans les rows et le saut échoue).
+    const anchor = dayjs(anchorKeyRef.current);
+    const target = dayjs(key);
+    const inWindow = target.isAfter(anchor.subtract(rangeDaysRef.current.past, 'day').subtract(1, 'day'))
+      && target.isBefore(anchor.add(rangeDaysRef.current.future, 'day').add(1, 'day'));
+    if (!inWindow) {
+      const initial = { past: AGENDA_INITIAL_PAST_DAYS, future: AGENDA_INITIAL_FUTURE_DAYS };
+      anchorKeyRef.current = key;
+      rangeDaysRef.current = initial;
+      extensionPendingRef.current = { past: false, future: false };
+      setRangeDays(initial);
+      setAnchorKey(key);
+    }
+    pendingJumpRef.current = { key, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
+    issuePendingJump();
+    scheduleJumpCheck();
+  }, [issuePendingJump, scheduleJumpCheck]);
+
   useImperativeHandle(ref, () => ({
     scrollToToday: () => {
       const now = Date.now();
       if (now - lastJumpAtRef.current < TODAY_JUMP_GUARD_MS) return;
-      lastJumpAtRef.current = now;
-      userScrollingRef.current = false;
-      pendingJumpRef.current = { key: todayKeyRef.current, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
-      issuePendingJump();
-      scheduleJumpCheck();
+      jumpToKey(todayKeyRef.current);
     },
-    scrollToDate: (key: string) => {
-      const now = Date.now();
-      lastJumpAtRef.current = now;
-      userScrollingRef.current = false;
-      pendingJumpRef.current = { key, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
-      issuePendingJump();
-      scheduleJumpCheck();
-    },
-  }), [issuePendingJump, scheduleJumpCheck]);
+    scrollToDate: jumpToKey,
+  }), [jumpToKey]);
 
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 });
   const onVisibleRef = useRef(onVisibleDateChange);
@@ -377,15 +418,19 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
     if (row) onVisibleRef.current?.(row.date);
   }, []);
 
-  const renderRow = useCallback(({ item }: { item: Row }) => (
-    item.type === 'header'
-      ? <DayHeader sectionDate={item.date} hasEvents={item.hasEvents} theme={theme} onPress={onPressCell} />
-      : <EventRow event={item.event} theme={theme} onPress={onPressEvent} />
-  ), [theme, onPressCell, onPressEvent]);
+  const renderRow = useCallback(({ item }: { item: Row }) => {
+    if (item.type === 'skeleton') return <SkeletonRow theme={theme} />;
+    if (item.type === 'header') {
+      return <DayHeader sectionDate={item.date} hasEvents={item.hasEvents} hideEmpty={!!eventsUncertain} theme={theme} onPress={onPressCell} />;
+    }
+    return <EventRow event={item.event} theme={theme} onPress={onPressEvent} />;
+  }, [theme, onPressCell, onPressEvent, eventsUncertain]);
 
-  const keyExtractor = useCallback((item: Row) => (
-    item.type === 'header' ? `h-${item.key}` : agendaRowKey(item.key, item.event)
-  ), []);
+  const keyExtractor = useCallback((item: Row, index: number) => {
+    if (item.type === 'header') return `h-${item.key}`;
+    if (item.type === 'skeleton') return `skel-${item.key}-${index}`;
+    return agendaRowKey(item.key, item.event);
+  }, []);
 
   return (
     <FlatList<Row>
@@ -460,6 +505,20 @@ const styles = StyleSheet.create({
   dayName: { fontSize: 11, fontWeight: '600', letterSpacing: 0.5 },
   todayLabel: { fontSize: 10, fontWeight: '500', marginTop: 1 },
   noEvents: { fontSize: 13, marginLeft: 4, fontStyle: 'italic' },
+  skelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderLeftWidth: 3,
+    borderRadius: 8,
+    marginHorizontal: 12,
+    marginVertical: 5,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    height: 62,
+  },
+  skelLine: { flex: 1, gap: 8 },
+  skelBar: { height: 12, borderRadius: 6, opacity: 0.6 },
+  skelBarSmall: { height: 9, opacity: 0.45 },
   eventRow: {
     flexDirection: 'row',
     marginHorizontal: 16,

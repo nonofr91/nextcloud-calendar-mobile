@@ -92,7 +92,7 @@ export default function CalendarScreen() {
 
   const { hourRowHeight, cellHeight, commitZoom } = useZoom();
   const {
-    activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, userRefreshing, retrySync,
+    activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, userRefreshing, eventsUncertain, retrySync,
   } = useCalendarData(fetchDate, viewMode === 'schedule');
   const insets = useSafeAreaInsets();
   const drawer = useCalendarDrawer();
@@ -265,6 +265,7 @@ export default function CalendarScreen() {
             <AgendaView
               ref={nav.agendaRef}
               events={agendaEvents}
+              eventsUncertain={eventsUncertain}
               date={date}
               onPressEvent={handlePressEventFromMonth}
               onPressCell={handlePressCell}

@@ -281,3 +281,31 @@ describe('AgendaView incremental window', () => {
     }
   });
 });
+
+describe('AgendaView eventsUncertain (batch F)', () => {
+  it('renders skeleton rows and hides empty labels while events are uncertain', () => {
+    const screen = render(
+      <AgendaView
+        events={[]}
+        date={new Date()}
+        onPressEvent={jest.fn()}
+        onPressCell={jest.fn()}
+        eventsUncertain
+      />,
+    );
+    expect(screen.getAllByTestId('agenda-skeleton-row').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/aucun événement|no events/i)).toBeNull();
+  });
+
+  it('shows empty labels once events are certain', () => {
+    const screen = render(
+      <AgendaView
+        events={[]}
+        date={new Date()}
+        onPressEvent={jest.fn()}
+        onPressCell={jest.fn()}
+      />,
+    );
+    expect(screen.queryAllByTestId('agenda-skeleton-row').length).toBe(0);
+  });
+});

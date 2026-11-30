@@ -30,6 +30,7 @@ interface Props {
   onPressCell: (d: Date) => void;
   variant: MonthViewStyle;
   onOpenDay: (day: Date) => void;
+  eventsUncertain?: boolean;
 }
 
 function monthDiff(from: Date, to: Date): number {
@@ -104,8 +105,7 @@ const MonthGrid = memo(function MonthGrid({
 });
 
 function MonthDayViewImpl({
-  date, events, weekStartsOn, jump, onSelectDate, onMonthChange, onPressEvent, onPressCell, variant, onOpenDay,
-}: Props) {
+  date, events, weekStartsOn, jump, onSelectDate, onMonthChange, onPressEvent, onPressCell, variant, onOpenDay, eventsUncertain }: Props) {
   const isGrid = variant === 'grid';
   const theme = useTheme();
   const { t } = useTranslation();
@@ -275,7 +275,14 @@ function MonthDayViewImpl({
             {selected.locale(language).format('dddd, LL')}
           </Text>
           {dayEvents.length === 0 ? (
+            eventsUncertain ? (
+              <View testID="monthday-skeleton" style={styles.skelWrap}>
+                <View style={[styles.skelBar, { backgroundColor: theme.colors.borderSubtle }]} />
+                <View style={[styles.skelBar, styles.skelBarSmall, { backgroundColor: theme.colors.borderSubtle }]} />
+              </View>
+            ) : (
             <Text style={[styles.emptyText, { color: theme.colors.textTertiary }]}>{t('calendar.noEvents')}</Text>
+            )
           ) : (
             <FlatList
               data={dayEvents}
@@ -346,6 +353,9 @@ const styles = StyleSheet.create({
   dayList: { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
   dayListHeader: { fontSize: 13, fontWeight: '600', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
   emptyText: { fontSize: 15, textAlign: 'center', marginTop: 32 },
+  skelWrap: { marginTop: 24, marginHorizontal: 16, gap: 10 },
+  skelBar: { height: 14, borderRadius: 7, opacity: 0.6 },
+  skelBarSmall: { width: '60%', opacity: 0.45 },
   eventRow: { flexDirection: 'row', borderRadius: 8, marginBottom: 8, overflow: 'hidden' },
   eventColorBar: { width: 4 },
   taskCheckbox: { justifyContent: 'center', paddingHorizontal: 8 },
