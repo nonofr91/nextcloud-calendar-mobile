@@ -183,4 +183,31 @@ describe('useCalendarData sync visibility', () => {
     const forced = mockSync.mock.calls.some((args) => args[5] === true);
     expect(forced).toBe(true);
   });
+
+  it('shows the full overlay only during the first unsettled sync of an empty calendar', async () => {
+    let resolveFirst!: (v: { failedCount: number }) => void;
+    mockSync.mockImplementationOnce(() => new Promise((res) => { resolveFirst = res; }));
+    const { result } = renderHook(() => useCalendarData(new Date('2026-09-15')));
+    await flush();
+    expect(result.current.allEvents.length).toBe(0);
+    expect(result.current.syncing).toBe(true);
+    expect(result.current.showFullOverlay).toBe(true);
+    await act(async () => { resolveFirst({ failedCount: 0 }); });
+    expect(result.current.showFullOverlay).toBe(false);
+  });
+
+  it('never reopens the full overlay on auto-syncs after the first sync settled empty', async () => {
+    const { result } = renderHook(() => useCalendarData(new Date('2026-09-15')));
+    await flush();
+    expect(result.current.allEvents.length).toBe(0);
+    expect(result.current.showFullOverlay).toBe(false);
+
+    let resolveSecond!: (v: { failedCount: number }) => void;
+    mockSync.mockImplementationOnce(() => new Promise((res) => { resolveSecond = res; }));
+    act(() => { useSyncStatusStore.getState().requestAutoSync(); });
+    await flush();
+    expect(result.current.syncing).toBe(true);
+    expect(result.current.showFullOverlay).toBe(false);
+    await act(async () => { resolveSecond({ failedCount: 0 }); });
+  });
 });

@@ -314,7 +314,8 @@
       "github": "View on GitHub",
       "reportBug": "Report a Bug",
       "copyDiagnostics": "Copy diagnostics",
-      "diagnosticsCopied": "Copied"
+      "diagnosticsCopied": "Copied",
+      "diagnosticsDisclosure": "Diagnostics attached to bug reports contain no username and no server address."
     },
     "notifications": {
       "title": "Notifications",

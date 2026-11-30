@@ -180,6 +180,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
         }
       } finally {
         if (active) {
+          syncSettledRef.current = true;
           setSyncing(false);
           clearUserRefresh();
         }
@@ -217,14 +218,20 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const agendaEvents = useMemo(() => prepare(agendaDbEvents), [prepare, agendaDbEvents]);
 
   const hadEventsRef = useRef(false);
+  const syncSettledRef = useRef(false);
   useEffect(() => {
     if (allEvents.length > 0) hadEventsRef.current = true;
   }, [allEvents]);
   useEffect(() => {
     hadEventsRef.current = false;
+    syncSettledRef.current = false;
   }, [activeAccountId]);
 
-  const showFullOverlay = !hadEventsRef.current && syncing && allEvents.length === 0;
+  // The full overlay is a first-load affordance only. For genuinely empty
+  // calendars hadEventsRef never flips, so without the settled guard every
+  // later sync — window change, retry, 30-min auto-sync — would flash a
+  // full-screen spinner with zero user action.
+  const showFullOverlay = !syncSettledRef.current && !hadEventsRef.current && syncing && allEvents.length === 0;
   // Tant que la première synchro de la fenêtre n'a pas répondu, les libellés
   // « Aucun événement » sont des mensonges en attente : on les masque et on
   // montre des skeletons à la place (batch F — clignotement).

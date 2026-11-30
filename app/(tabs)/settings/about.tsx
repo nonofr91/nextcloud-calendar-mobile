@@ -89,6 +89,9 @@ export default function AboutScreen() {
           testID="about-copy-diagnostics"
           onPress={() => void handleCopyDiagnostics()}
         />
+        <Typography variant="caption" color="secondary" align="center">
+          {t('settings.about.diagnosticsDisclosure')}
+        </Typography>
       </Stack>
     </SettingsPage>
   );

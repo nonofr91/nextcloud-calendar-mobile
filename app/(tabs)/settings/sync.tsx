@@ -4,16 +4,18 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStatusStore } from '@/services/shared/syncStatusStore';
 import { syncStatusLabel } from '@/features/calendar/utils/syncStatusLabel';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
+import { useTheme } from 'expo-router';
+
 import { Button, Chip, Stack, Typography } from '@/ui/components';
 import type { BackgroundSyncInterval, ForegroundSyncInterval } from '@/stores/settingsStore';
-
-const cardOuter = { marginHorizontal: 16, marginBottom: 12 };
 
 const FOREGROUND_OPTIONS: readonly ForegroundSyncInterval[] = [0, 15, 30, 60];
 const BACKGROUND_OPTIONS: readonly BackgroundSyncInterval[] = [15, 30, 60];
 
 export default function SyncSettingsScreen() {
   const { t } = useTranslation();
+  const { spacing } = useTheme();
+  const cardOuter = { marginHorizontal: spacing.lg, marginBottom: spacing.md };
   const foreground = useSettingsStore((s) => s.foregroundSyncIntervalMinutes);
   const setForeground = useSettingsStore((s) => s.setForegroundSyncIntervalMinutes);
   const background = useSettingsStore((s) => s.backgroundSyncIntervalMinutes);
@@ -33,7 +35,7 @@ export default function SyncSettingsScreen() {
 
   return (
     <SettingsPage title={t('settings.sync.title')}>
-      <Stack card gap={12} padding={16} hAlign="stretch" style={cardOuter}>
+      <Stack card gap={spacing.md} padding={spacing.lg} hAlign="stretch" style={cardOuter}>
         <Typography variant="body1">{t('settings.sync.statusTitle')}</Typography>
         <Typography
           variant="body2"
@@ -50,7 +52,7 @@ export default function SyncSettingsScreen() {
         />
       </Stack>
 
-      <Stack card gap={12} padding={16} hAlign="stretch" style={cardOuter}>
+      <Stack card gap={spacing.md} padding={spacing.lg} hAlign="stretch" style={cardOuter}>
         <Typography variant="body1">{t('settings.sync.autoRefreshTitle')}</Typography>
         <Typography variant="caption" color="secondary">
           {t('settings.sync.autoRefreshDescription')}
@@ -58,7 +60,7 @@ export default function SyncSettingsScreen() {
         {/* 4 options never fit one row in every language (« Jamais », « 30 Min. »…)
             — deterministic 2×2 grid instead of truncation. */}
         {[FOREGROUND_OPTIONS.slice(0, 2), FOREGROUND_OPTIONS.slice(2)].map((row, i) => (
-          <Stack key={i} direction="horizontal" gap={8}>
+          <Stack key={i} direction="horizontal" gap={spacing.sm}>
             {row.map((minutes) => (
               <Chip
                 key={minutes}
@@ -74,12 +76,12 @@ export default function SyncSettingsScreen() {
         ))}
       </Stack>
 
-      <Stack card gap={12} padding={16} hAlign="stretch" style={cardOuter}>
+      <Stack card gap={spacing.md} padding={spacing.lg} hAlign="stretch" style={cardOuter}>
         <Typography variant="body1">{t('settings.sync.backgroundTitle')}</Typography>
         <Typography variant="caption" color="secondary">
           {t('settings.sync.backgroundDescription')}
         </Typography>
-        <Stack direction="horizontal" gap={8}>
+        <Stack direction="horizontal" gap={spacing.sm}>
           {BACKGROUND_OPTIONS.map((minutes) => (
             <Chip
               key={minutes}

@@ -314,7 +314,8 @@
       "github": "Auf GitHub ansehen",
       "reportBug": "Fehler melden",
       "copyDiagnostics": "Diagnoseinformationen kopieren",
-      "diagnosticsCopied": "Kopiert"
+      "diagnosticsCopied": "Kopiert",
+      "diagnosticsDisclosure": "Die dem Fehlerbericht beigefügten Diagnosen enthalten weder Benutzernamen noch Serveradresse."
     },
     "notifications": {
       "title": "Benachrichtigungen",

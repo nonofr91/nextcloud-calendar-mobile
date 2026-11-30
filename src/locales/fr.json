@@ -314,7 +314,8 @@
       "github": "Voir sur GitHub",
       "reportBug": "Signaler un bug",
       "copyDiagnostics": "Copier les informations de diagnostic",
-      "diagnosticsCopied": "Copié"
+      "diagnosticsCopied": "Copié",
+      "diagnosticsDisclosure": "Les diagnostics joints au signalement ne contiennent ni identifiant ni adresse de serveur."
     },
     "notifications": {
       "title": "Notifications",

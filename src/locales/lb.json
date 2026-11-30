@@ -314,7 +314,8 @@
       "github": "Op GitHub kucken",
       "reportBug": "Feeler mellen",
       "copyDiagnostics": "Diagnoseinformatiounen kopéieren",
-      "diagnosticsCopied": "Kopéiert"
+      "diagnosticsCopied": "Kopéiert",
+      "diagnosticsDisclosure": "Déi Diagnose beim Feelerbericht enthalen weder Benotzernumm nach Serveradress."
     },
     "notifications": {
       "title": "Notifikatiounen",

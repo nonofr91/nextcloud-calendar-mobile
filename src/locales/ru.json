@@ -314,7 +314,8 @@
       "github": "Открыть на GitHub",
       "reportBug": "Сообщить об ошибке",
       "copyDiagnostics": "Копировать диагностику",
-      "diagnosticsCopied": "Скопировано"
+      "diagnosticsCopied": "Скопировано",
+      "diagnosticsDisclosure": "Диагностика, прикрепляемая к отчёту, не содержит ни имени пользователя, ни адреса сервера."
     },
     "notifications": {
       "title": "Уведомления",

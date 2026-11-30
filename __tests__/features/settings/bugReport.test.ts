@@ -1,4 +1,4 @@
-import { buildDiagnostics, buildBugReportUrl, buildIssueBody } from '@/features/settings/utils/bugReport';
+import { buildDiagnostics, buildBugReportUrl, buildIssueBody, formatOsVersion } from '@/features/settings/utils/bugReport';
 
 const baseInput = {
   accountCount: 2,
@@ -51,5 +51,19 @@ describe('buildBugReportUrl', () => {
     expect(url.startsWith('https://github.com/x/y/issues/new?body=')).toBe(true);
     const body = decodeURIComponent(url.split('?body=')[1]);
     expect(body).toContain('a=b&c<d>');
+  });
+});
+
+describe('formatOsVersion', () => {
+  it('reports the user-facing release with API level on Android', () => {
+    expect(formatOsVersion('android', 35, '15')).toBe('android 15 (API 35)');
+  });
+
+  it('falls back to unknown when the release is unavailable', () => {
+    expect(formatOsVersion('android', 35, undefined)).toBe('android unknown (API 35)');
+  });
+
+  it('uses the plain version string on iOS', () => {
+    expect(formatOsVersion('ios', '18.2')).toBe('ios 18.2');
   });
 });
