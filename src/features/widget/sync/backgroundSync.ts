@@ -57,20 +57,21 @@ TaskManager.defineTask(WIDGET_BACKGROUND_TASK, async () => {
 // (post-merge review on #55). Each queued job reads the store target at
 // execution time, so the final job always converges on the latest choice.
 //
-// The OS cannot report which interval a live task was registered with, so the
-// last successfully applied interval is persisted in the settings store: drift
-// (process death mid-repair, missed change) is detected on the next reconcile
-// instead of sticking forever — and user changes always re-register, even
-// after a cold start (review round 3 on #56).
+// Expo persists the registration options atomically with the native
+// registration (SharedPreferences on Android, the EXTaskService registry on
+// iOS) — they survive process death mid-sequence, unlike any JS-side copy, so
+// `getTaskOptionsAsync` is the source of truth for drift detection. A live
+// task whose interval already matches is NEVER touched: an unnecessary
+// unregister+register cycle is not just noise — on iOS the asynchronous
+// cancellation can land after the replacement submission and kill it, leaving
+// background sync stopped (review round 4 on #57).
 let registrationChain: Promise<void> = Promise.resolve();
 
 async function applyRegistration(): Promise<void> {
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (status === BackgroundTask.BackgroundTaskStatus.Restricted) return;
-    const settings = useSettingsStore.getState();
-    const target = settings.backgroundSyncIntervalMinutes ?? DEFAULT_INTERVAL_MINUTES;
-    const applied = settings.backgroundSyncAppliedMinutes;
+    const target = useSettingsStore.getState().backgroundSyncIntervalMinutes ?? DEFAULT_INTERVAL_MINUTES;
     const hasAccount = useAccountStore.getState().activeAccountId != null;
     const registered = await TaskManager.isTaskRegisteredAsync(WIDGET_BACKGROUND_TASK);
 
@@ -78,19 +79,20 @@ async function applyRegistration(): Promise<void> {
       // Last account removed — the task must not fire without data to sync.
       if (registered) {
         await BackgroundTask.unregisterTaskAsync(WIDGET_BACKGROUND_TASK);
-        settings.setBackgroundSyncAppliedMinutes(null);
       }
       return;
     }
 
-    if (registered && applied === target) return;
     if (registered) {
+      const options = await TaskManager.getTaskOptionsAsync<{ minimumInterval?: number }>(
+        WIDGET_BACKGROUND_TASK
+      );
+      if (Number(options?.minimumInterval) === target) return;
       await BackgroundTask.unregisterTaskAsync(WIDGET_BACKGROUND_TASK);
     }
     await BackgroundTask.registerTaskAsync(WIDGET_BACKGROUND_TASK, {
       minimumInterval: target,
     });
-    useSettingsStore.getState().setBackgroundSyncAppliedMinutes(target);
   } catch (error) {
     if (__DEV__) console.warn('[widget] background sync registration failed', error);
   }
