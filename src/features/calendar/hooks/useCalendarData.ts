@@ -224,7 +224,11 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   }, [activeAccountId]);
 
   const showFullOverlay = !hadEventsRef.current && syncing && allEvents.length === 0;
+  // Tant que la première synchro de la fenêtre n'a pas répondu, les libellés
+  // « Aucun événement » sont des mensonges en attente : on les masque et on
+  // montre des skeletons à la place (batch F — clignotement).
+  const eventsUncertain = syncing && (agendaEnabled ? agendaEvents.length === 0 : allEvents.length === 0);
   const showSmallLoader = (syncing || calsFetching) && !showFullOverlay && !userRefreshing;
 
-  return { activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, syncing, userRefreshing, syncFailed, retrySync };
+  return { activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader, syncing, eventsUncertain, userRefreshing, syncFailed, retrySync };
 }
