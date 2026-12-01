@@ -19,6 +19,7 @@ import { syncCalendars } from '@/database/sync';
 import { migrateFromAsyncStorage } from '@/storage';
 import { yieldToUI } from '@/utils/scheduling';
 import { pushPinsToNative } from '@/services/shared/certPins';
+import { replayPendingDeletions } from '@/features/event/utils/pendingDeletionReplay';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -64,6 +65,10 @@ export function useAppInitialization() {
 
           const activeAccount = accounts.find((a) => a.id === id) ?? accounts[0];
           void yieldToUI()
+            .then(() => replayPendingDeletions(accounts))
+            .catch((e) => {
+              console.warn('[useAppInitialization] pending deletion replay failed:', String(e));
+            })
             .then(() => syncCalendars(activeAccount))
             .catch((e) => {
               console.warn('[useAppInitialization] syncCalendars failed:', String(e));

@@ -18,7 +18,7 @@ export const useDatabase = () => useContext(DatabaseContext);
 
 export async function ClearDatabaseForAccount(accountId: string) {
   const db = getDatabaseInstance();
-  const tablesWithAccount = ['events', 'calendars'];
+  const tablesWithAccount = ['events', 'calendars', 'pending_deletions'];
 
   await safeWrite(db, async () => {
     for (const table of tablesWithAccount) {

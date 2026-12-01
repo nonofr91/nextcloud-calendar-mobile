@@ -3,6 +3,7 @@ import { useDeleteEvent, useCreateEvent, useUpdateEvent } from '@/features/event
 import { deleteEvent, putEvent, buildEventHref, updateEvent, fetchEventIcs } from '@/services/nextcloud/caldav';
 import { deleteTalkRoom, createTalkRoom } from '@/services/nextcloud/talk';
 import { insertEvents, removeWhere, eventExists } from '@/database/eventWrites';
+import { deletePendingDeletion } from '@/database/pendingDeletions';
 import { releasePending } from '@/database/pendingWrites';
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 
@@ -22,10 +23,15 @@ jest.mock('@/services/nextcloud/talk', () => ({
 
 jest.mock('@/database/eventWrites', () => {
   const actual = jest.requireActual('@/database/eventWrites');
+  const mockRemoveWhere = jest.fn();
   return {
     ...actual,
     insertEvents: jest.fn(async () => ['acc-1|cal-1|evt-1']),
-    removeWhere: jest.fn(),
+    removeWhere: mockRemoveWhere,
+    removeWhereWithDeletionJournal: jest.fn(async (accountId: string, predicate: (e: CalendarEvent) => boolean) => ({
+      removed: await mockRemoveWhere(accountId, predicate),
+      journalId: 'journal-1',
+    })),
     patchByUid: jest.fn(),
     shiftSeriesDates: jest.fn(),
     snapshotByBase: jest.fn(),
@@ -34,8 +40,13 @@ jest.mock('@/database/eventWrites', () => {
   };
 });
 
+jest.mock('@/database/pendingDeletions', () => ({
+  deletePendingDeletion: jest.fn(async () => undefined),
+}));
+
 jest.mock('@/database/pendingWrites', () => ({
   releasePending: jest.fn(),
+  releasePendingDeletion: jest.fn(),
 }));
 
 jest.mock('@/services/shared/writeQueue', () => ({
@@ -61,6 +72,7 @@ const mockedExists = eventExists as jest.MockedFunction<typeof eventExists>;
 const mockedDeleteEvent = deleteEvent as jest.MockedFunction<typeof deleteEvent>;
 const mockedPutEvent = putEvent as jest.MockedFunction<typeof putEvent>;
 const mockedRelease = releasePending as jest.MockedFunction<typeof releasePending>;
+const mockedDeleteJournal = deletePendingDeletion as jest.MockedFunction<typeof deletePendingDeletion>;
 
 const account: Account = {
   id: 'acc-1',
@@ -137,7 +149,8 @@ describe('useDeleteEvent — undo différé', () => {
       await toast.onAction?.();
     });
 
-    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false });
+    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false, clearDeletionJournalId: 'journal-1' });
+    expect(mockedDeleteJournal).not.toHaveBeenCalled();
     expect(mockedDeleteEvent).not.toHaveBeenCalled();
     expect(mockedRelease).toHaveBeenCalled();
   });
@@ -177,7 +190,7 @@ describe('useDeleteEvent — undo différé', () => {
     });
 
     expect(mockedDeleteEvent).toHaveBeenCalled();
-    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false });
+    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false, clearDeletionJournalId: 'journal-1' });
     const errorToast = lastToast();
     expect(errorToast.type).toBe('error');
   });
@@ -231,7 +244,7 @@ describe('useDeleteEvent — undo différé', () => {
       await undoing;
     });
 
-    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false });
+    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false, clearDeletionJournalId: 'journal-1' });
     expect(mockedDeleteEvent).not.toHaveBeenCalled();
     expect(mockedRelease).toHaveBeenCalled();
   });
@@ -422,7 +435,7 @@ describe('useDeleteEvent — undo différé', () => {
       successToast.onDismiss?.('action');
       await successToast.onAction?.();
     });
-    expect(mockedInsert).toHaveBeenCalledWith([], { trackPending: false });
+    expect(mockedInsert).toHaveBeenCalledWith([], { trackPending: false, clearDeletionJournalId: undefined });
     expect(mockedRelease).toHaveBeenCalledWith([]);
   });
 });

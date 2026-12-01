@@ -7,7 +7,6 @@ import { createTalkRoom, deleteTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
 import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride, withIcsSequence } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
-import { isValidTimeZone } from '@/utils/timezone';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useToast } from '@/ui/toast/ToastProvider';
@@ -17,15 +16,19 @@ import {
   insertEvents,
   patchByUid,
   removeWhere,
+  removeWhereWithDeletionJournal,
   restoreSeries,
   snapshotByBase,
   seriesBaseUid,
   shiftSeriesDates,
 } from '@/database/eventWrites';
-import { releasePending } from '@/database/pendingWrites';
+import { deletePendingDeletion } from '@/database/pendingDeletions';
+import { releasePending, releasePendingDeletion } from '@/database/pendingWrites';
 import { enqueueForResource } from '@/services/shared/writeQueue';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
+import { commitEventDeletion } from '@/features/event/utils/deletionCommit';
+import { resolveTimezone } from '@/features/event/utils/timezone';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
 
 const TALK_URL_PATTERN = /\/call\//;
@@ -73,12 +76,6 @@ export function useAction<V, R = void>(run: (value: V) => Promise<R>): {
   );
   const mutate = useCallback((value: V) => { void mutateAsync(value); }, [mutateAsync]);
   return { mutate, mutateAsync, isPending };
-}
-
-function resolveTimezone(account: Account): string {
-  if (account.timezone && isValidTimeZone(account.timezone)) return account.timezone;
-  const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return isValidTimeZone(deviceTz) ? deviceTz : 'UTC';
 }
 
 function resolveCalendar(calendars: CalendarMeta[], calendarId: string): CalendarMeta | undefined {
@@ -509,6 +506,7 @@ export function useDeleteEvent(account: Account) {
   return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }, boolean>(
     useCallback(async ({ event, scope = 'all' }) => {
       const base = seriesBaseUid(event.uid);
+      const occurrenceStart = occurrenceSlot(event).getTime();
       // Matrice de garde par scope — le design supporte les suppressions
       // concurrentes d'occurrences DISTINCTES d'une même série (les commits
       // relisent le master frais via enqueueForResource) : seules sont bloquées
@@ -520,7 +518,7 @@ export function useDeleteEvent(account: Account) {
       const seriesWide = scope !== 'this';
       const guardKey = seriesWide
         ? `${seriesPrefix}|*`
-        : `${seriesPrefix}|${occurrenceSlot(event).getTime()}`;
+        : `${seriesPrefix}|${occurrenceStart}`;
       let conflict = deletionsInFlight.has(guardKey);
       if (!conflict) {
         // Préfixe délimité : sans le séparateur, la série « team-review »
@@ -553,19 +551,28 @@ export function useDeleteEvent(account: Account) {
       // undo/commit enchaînés sur `removal` s'exécutent forcément après la
       // suppression, dans l'ordre correct ; si l'écriture échoue rien n'a été
       // supprimé et insertEvents devient un no-op (dedup par clé).
+      const journalDraft = {
+        accountId: account.id,
+        calendarId: event.calendarId,
+        href: event.href,
+        baseUid: base,
+        scope,
+        occurrenceStart: scope === 'all' ? undefined : occurrenceStart,
+        isRecurring: !!event.isRecurring,
+      };
       let removalFailed = false;
       const removal = (() => {
-        let write: Promise<CalendarEvent[]>;
+        let write: ReturnType<typeof removeWhereWithDeletionJournal>;
         if (!event.isRecurring || scope === 'all') {
-          write = removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
+          write = removeWhereWithDeletionJournal(account.id, (e) => seriesBaseUid(e.uid) === base, journalDraft);
         } else if (scope === 'thisAndFollowing') {
-          const from = occurrenceSlot(event).getTime();
-          write = removeWhere(
+          write = removeWhereWithDeletionJournal(
             account.id,
-            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= occurrenceStart,
+            journalDraft,
           );
         } else {
-          write = removeWhere(account.id, (e) => e.uid === event.uid);
+          write = removeWhereWithDeletionJournal(account.id, (e) => e.uid === event.uid, journalDraft);
         }
         // La garde ne couvre que la fenêtre où la row est encore visible et
         // re-ouvrable — une fois l'écriture atterrie, l'événement disparaît de
@@ -573,7 +580,7 @@ export function useDeleteEvent(account: Account) {
         // restante n'a plus besoin de protection.
         const releaseGuard = () => { deletionsInFlight.delete(guardKey); };
         return write.then(
-          (rows) => { releaseGuard(); return rows; },
+          (result) => { releaseGuard(); return result; },
           (error) => {
             releaseGuard();
             removalFailed = true;
@@ -582,19 +589,20 @@ export function useDeleteEvent(account: Account) {
               type: 'error',
               message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
             });
-            return [] as CalendarEvent[];
+            return { removed: [] as CalendarEvent[], journalId: undefined };
           },
         );
       })();
 
       const undo = async () => {
-        const removed = await removal;
-        await insertEvents(removed, { trackPending: false });
+        const { removed, journalId } = await removal;
+        await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
+        if (journalId) releasePendingDeletion(journalId);
         releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
       };
 
       const commit = async () => {
-        const removed = await removal;
+        const { removed, journalId } = await removal;
         // Échec de l'écriture locale : rien n'a été supprimé ni capturé — le
         // commit est abandonné, sinon le toast erreur (qui remplace le toast
         // d'undo et déclenche ce dismiss 'replaced') supprimerait l'événement
@@ -602,29 +610,31 @@ export function useDeleteEvent(account: Account) {
         if (removalFailed) return;
         const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
         try {
-          // Sérialisé par ressource : deux suppressions d'occurrences de la
-          // même série en fenêtre d'undo simultanée relisent chacune la série
-          // fraîche plutôt que d'écraser l'exdate de l'autre.
-          await enqueueForResource(`${account.id}|${event.href}`, async () => {
-            if (!event.isRecurring || scope === 'all') {
-              await deleteEvent(account, event.href);
-            } else {
-              const timezone = resolveTimezone(account);
-              const masterIcs = await fetchEventIcs(account, event.href);
-              if (scope === 'this') {
-                await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
-              } else if (scope === 'thisAndFollowing') {
-                const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-                await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
-              }
+          try {
+            await commitEventDeletion(account, {
+              href: event.href,
+              scope,
+              occurrenceStart: journalDraft.occurrenceStart,
+              isRecurring: !!event.isRecurring,
+            });
+          } catch (error) {
+            await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
+            if (journalId) releasePendingDeletion(journalId);
+            showToast({
+              type: 'error',
+              message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+            });
+            return;
+          }
+
+          if (journalId) {
+            try {
+              await deletePendingDeletion(journalId);
+            } catch (error) {
+              console.warn('[useDeleteEvent] deletion journal cleanup failed:', String(error));
             }
-          });
-        } catch (error) {
-          await insertEvents(removed, { trackPending: false });
-          showToast({
-            type: 'error',
-            message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
-          });
+            releasePendingDeletion(journalId);
+          }
         } finally {
           releasePending(marked);
         }

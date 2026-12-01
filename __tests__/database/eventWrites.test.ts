@@ -1,5 +1,5 @@
-import { removeWhere } from '@/database/eventWrites';
-import { pendingKeys } from '@/database/pendingWrites';
+import { insertEvents, removeWhere, removeWhereWithDeletionJournal } from '@/database/eventWrites';
+import { matchesPendingDeletion, pendingKeys, releasePending, releasePendingDeletion } from '@/database/pendingWrites';
 import { getDatabaseInstance } from '@/database/DatabaseProvider';
 
 jest.mock('@/database/DatabaseProvider', () => ({
@@ -23,16 +23,40 @@ const row = {
   prepareMarkAsDeleted: jest.fn(() => ({ op: 'delete' })),
 };
 
-function makeDb(batchImpl: (ops: unknown[]) => Promise<void>) {
-  const collection = {
-    query: jest.fn(() => ({ fetch: jest.fn(async () => [row]) })),
+function makeDb(batchImpl: (ops: unknown[]) => Promise<void>, fetchedRows: unknown[] = [row]) {
+  const eventCollection = {
+    query: jest.fn(() => ({ fetch: jest.fn(async () => fetchedRows) })),
+    prepareCreate: jest.fn((build: (record: Record<string, unknown>) => void) => {
+      const record: Record<string, unknown> = { op: 'create-event' };
+      build(record);
+      return record;
+    }),
+  };
+  const deletionCollection = {
+    query: jest.fn(() => ({ fetch: jest.fn(async () => []) })),
+    find: jest.fn(async () => { throw new Error('not found'); }),
+    prepareCreate: jest.fn((build: (record: Record<string, unknown>) => void) => {
+      const record: Record<string, unknown> = { id: 'journal-1' };
+      build(record);
+      return record;
+    }),
   };
   return {
-    get: jest.fn(() => collection),
+    get: jest.fn((table: string) => table === 'pending_deletions' ? deletionCollection : eventCollection),
     batch: jest.fn(batchImpl),
     write: jest.fn(async (fn: () => Promise<void>) => fn()),
+    deletionCollection,
   };
 }
+
+const deletionDraft = {
+  accountId: 'acc-1',
+  calendarId: 'cal-1',
+  href: '/evt-1.ics',
+  baseUid: 'evt-1',
+  scope: 'all' as const,
+  isRecurring: false,
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -68,5 +92,89 @@ describe('removeWhere', () => {
     // Nettoyage pour ne pas fuiter vers d'autres tests.
     const { releasePending } = jest.requireActual('@/database/pendingWrites') as typeof import('@/database/pendingWrites');
     releasePending(['acc-1|cal-1|evt-1']);
+  });
+});
+
+describe('deletion journal atomicity', () => {
+  afterEach(() => {
+    releasePending(['acc-1|cal-1|evt-1']);
+    releasePendingDeletion('journal-1');
+  });
+
+  it('writes the deletion tombstones and the journal row in one batch', async () => {
+    const db = makeDb(async () => undefined);
+    (getDatabaseInstance as jest.Mock).mockReturnValue(db);
+
+    const result = await removeWhereWithDeletionJournal('acc-1', () => true, deletionDraft);
+
+    expect(result.removed).toHaveLength(1);
+    expect(result.journalId).toBe('journal-1');
+    const ops = db.batch.mock.calls[0][0] as Record<string, unknown>[];
+    expect(ops).toHaveLength(2);
+    expect(ops[0]).toEqual({ op: 'delete' });
+    expect(ops[1]).toMatchObject({
+      id: 'journal-1',
+      accountId: 'acc-1',
+      calendarId: 'cal-1',
+      href: '/evt-1.ics',
+      baseUid: 'evt-1',
+      scope: 'all',
+      eventKeys: '["acc-1|cal-1|evt-1"]',
+    });
+    expect(matchesPendingDeletion({
+      key: 'acc-1|cal-1|evt-1',
+      accountId: 'acc-1',
+      calendarId: 'cal-1',
+      uid: 'evt-1',
+      href: '/evt-1.ics',
+      occurrenceStart: 1,
+    })).toBe(true);
+  });
+
+  it('does not register the deletion guard when the atomic batch fails', async () => {
+    const db = makeDb(async () => { throw new Error('sqlite locked'); });
+    (getDatabaseInstance as jest.Mock).mockReturnValue(db);
+
+    await expect(
+      removeWhereWithDeletionJournal('acc-1', () => true, deletionDraft),
+    ).rejects.toThrow('sqlite locked');
+
+    expect(pendingKeys().size).toBe(0);
+    expect(matchesPendingDeletion({
+      key: 'acc-1|cal-1|evt-1',
+      accountId: 'acc-1',
+      calendarId: 'cal-1',
+      uid: 'evt-1',
+      href: '/evt-1.ics',
+      occurrenceStart: 1,
+    })).toBe(false);
+  });
+
+  it('restores events and destroys the journal row in the same undo batch', async () => {
+    const journalRow = { prepareDestroyPermanently: jest.fn(() => ({ op: 'destroy-journal' })) };
+    const db = makeDb(async () => undefined, []);
+    (db.deletionCollection.find as jest.Mock).mockResolvedValue(journalRow);
+    (getDatabaseInstance as jest.Mock).mockReturnValue(db);
+    const restored = {
+      uid: 'evt-1',
+      href: '/evt-1.ics',
+      calendarId: 'cal-1',
+      accountId: 'acc-1',
+      summary: 'Event',
+      dtstart: new Date(1),
+      dtend: new Date(2),
+      allDay: false,
+      color: '#109be6',
+      attendees: [],
+      isRecurring: false,
+    };
+
+    await insertEvents([restored], { trackPending: false, clearDeletionJournalId: 'journal-1' });
+
+    const ops = db.batch.mock.calls[0][0] as Record<string, unknown>[];
+    expect(ops).toHaveLength(2);
+    expect(ops[0]).toMatchObject({ op: 'create-event', uid: 'evt-1' });
+    expect(ops[1]).toEqual({ op: 'destroy-journal' });
+    expect(journalRow.prepareDestroyPermanently).toHaveBeenCalled();
   });
 });

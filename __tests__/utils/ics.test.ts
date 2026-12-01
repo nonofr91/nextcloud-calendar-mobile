@@ -371,6 +371,13 @@ END:VEVENT`;
     expect(blocks[1]).not.toContain('EXDATE');
     expect(out.match(/EXDATE/g)).toHaveLength(1);
   });
+
+  it('is idempotent when a deletion replay re-injects the same EXDATE', () => {
+    const once = injectExdate(wrap(master), slot, 'Europe/Paris');
+    const twice = injectExdate(once, slot, 'Europe/Paris');
+
+    expect(twice.match(/EXDATE/g)).toHaveLength(1);
+  });
 });
 
 describe('upsertOverride', () => {
