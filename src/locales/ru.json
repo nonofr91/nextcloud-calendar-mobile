@@ -223,6 +223,7 @@
     "errorUpdateFailed": "Не удалось обновить событие",
     "errorDeleteFailed": "Не удалось удалить событие",
     "errorDeleteWillRetry": "Не удалось удалить событие; повторная попытка будет выполнена автоматически",
+    "errorUndoFailed": "Не удалось отменить удаление",
     "errorTalkRoomCleanup": "Не удалось удалить комнату Talk",
     "errorDuplicateFailed": "Не удалось дублировать событие",
     "alerts": "Напоминания",

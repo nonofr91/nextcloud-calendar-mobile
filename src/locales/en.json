@@ -223,6 +223,7 @@
     "errorUpdateFailed": "Failed to update event",
     "errorDeleteFailed": "Failed to delete event",
     "errorDeleteWillRetry": "Failed to delete event; retrying automatically",
+    "errorUndoFailed": "Failed to undo deletion",
     "errorTalkRoomCleanup": "Talk room deletion failed",
     "errorDuplicateFailed": "Failed to duplicate event",
     "alerts": "Alerts",

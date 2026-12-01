@@ -175,6 +175,23 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(batch).toHaveBeenCalled();
   });
 
+  it('forceFull ignore le token existant (recovery undo) et prend le chemin full', async () => {
+    mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const { db, batch } = makeDb({ calendarRow: tokenRow(), eventRows: [] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar, { forceFull: true });
+
+    // Le token stocké ne doit PAS être passé au sync-collection — sinon la
+    // recovery resterait incrémentale et ne reverrait jamais la ressource
+    // serveur inchangée.
+    expect(mockSyncCollection.mock.calls[0][2]).toBe('');
+    expect(mockFetchEvents).toHaveBeenCalledTimes(1);
+    expect(mockFetchByHrefs).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenCalled();
+  });
+
   it('keeps the multiget path for a token-backed delta sync', async () => {
     mockSyncCollection.mockResolvedValue({ changed: ['h1'], deleted: [], newToken: 't2', reset: false });
     mockFetchByHrefs.mockResolvedValue({ events: [evt('h1')], returnedHrefs: new Set(['h1']) });

@@ -23,10 +23,10 @@ import {
   seriesBaseUid,
   shiftSeriesDates,
 } from '@/database/eventWrites';
-import { deletePendingDeletion } from '@/database/pendingDeletions';
+import { cancelPendingDeletionAndInvalidateSync, deletePendingDeletion } from '@/database/pendingDeletions';
 import { hasPendingDeletion, releasePending, releasePendingDeletion, releasePendingDeletionOwnership } from '@/database/pendingWrites';
 import { enqueueForResource } from '@/services/shared/writeQueue';
-import { eventKey } from '@/database/sync';
+import { eventKey, syncCalendarDelta } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
 import { commitEventDeletion, PendingDeletionSupersededError, putEventSupersedingDeletion } from '@/features/event/utils/deletionCommit';
 import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
@@ -619,10 +619,12 @@ export function useDeleteEvent(account: Account) {
           // cette purge échoue aussi, l'ownership live reste en place et
           // bloque tout replay dans ce processus.
           let cancellationPersisted = false;
+          let recoveryCalendar: CalendarMeta | undefined;
           if (journalId) {
             try {
-              await deletePendingDeletion(journalId);
-              cancellationPersisted = true;
+              const cancellation = await cancelPendingDeletionAndInvalidateSync(journalId);
+              cancellationPersisted = cancellation !== undefined;
+              recoveryCalendar = cancellation?.calendar;
             } catch (cleanupError) {
               console.warn('[useDeleteEvent] undo cancellation cleanup failed:', String(cleanupError));
             }
@@ -630,10 +632,15 @@ export function useDeleteEvent(account: Account) {
           if (journalId && cancellationPersisted) {
             releasePendingDeletion(journalId);
             releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
+            if (recoveryCalendar) {
+              void syncCalendarDelta(account, recoveryCalendar, { forceFull: true }).catch((syncError) => {
+                console.warn('[useDeleteEvent] undo recovery sync failed:', String(syncError));
+              });
+            }
           }
           showToast({
             type: 'error',
-            message: `${i18n.t('event.errorUpdateFailed')} — ${describeMutationError(error)}`,
+            message: `${i18n.t('event.errorUndoFailed')} — ${describeMutationError(error)}`,
           });
           console.warn('[useDeleteEvent] undo restore failed:', String(error));
           return;

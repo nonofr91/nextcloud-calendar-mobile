@@ -223,6 +223,7 @@
     "errorUpdateFailed": "Falha ao atualizar o evento",
     "errorDeleteFailed": "Falha ao eliminar o evento",
     "errorDeleteWillRetry": "Falha ao eliminar o evento; será tentado novamente automaticamente",
+    "errorUndoFailed": "Falha ao anular a eliminação",
     "errorTalkRoomCleanup": "Falha ao eliminar a sala Talk",
     "errorDuplicateFailed": "Falha ao duplicar o evento",
     "alerts": "Alertas",

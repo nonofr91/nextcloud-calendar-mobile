@@ -219,7 +219,7 @@ describe('replayPendingDeletions', () => {
       eventKeys: ['acc-1|cal-1|timed-serie_occ_1'],
       isRecurring: true,
     }]);
-    mockedFetchIcs.mockResolvedValue('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:timed-serie\r\nDTSTART:20260101T090000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
+    mockedFetchIcs.mockResolvedValue('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:timed-serie\r\nDTSTART:20260101T090000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:timed-serie\r\nRECURRENCE-ID:20260110T090000Z\r\nDTSTART;VALUE=DATE:20260110\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
 
     const result = await replayPendingDeletions([account]);
 

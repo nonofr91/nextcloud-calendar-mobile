@@ -545,7 +545,11 @@ async function collectByHref(events: Collection<Event>, accountId: string, hrefs
 }
 
 
-export async function syncCalendarDelta(account: Account, calendar: CalendarMeta): Promise<void> {
+export async function syncCalendarDelta(
+    account: Account,
+    calendar: CalendarMeta,
+    options?: { forceFull?: boolean },
+): Promise<void> {
     const db = getDatabaseInstance();
     const events = db.get<Event>('events');
     const calendars = db.get<Calendar>('calendars');
@@ -559,7 +563,10 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             .fetch()
     )[0];
     const storedToken = row?.syncToken;
-    const forceFull = needsHorizonReset(row?.expandedCenter, now);
+    // forceFull explicite : ne dépend pas du token lu en base, donc reste
+    // correct même si une synchro incrémentale concurrente vient d'écrire un
+    // nouveau token (course recovery undo — voir useMutateEvent).
+    const forceFull = options?.forceFull === true || needsHorizonReset(row?.expandedCenter, now);
 
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,

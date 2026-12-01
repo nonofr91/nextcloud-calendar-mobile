@@ -32,6 +32,11 @@ function isNotFoundError(error: unknown): boolean {
   return error instanceof Error && /\b404\b/.test(error.message);
 }
 
+function masterVeventBlock(ics: string): string {
+  return (ics.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) ?? [])
+    .find((block) => !/^RECURRENCE-ID[;:]/m.test(block)) ?? '';
+}
+
 export async function commitEventDeletion(account: Account, input: DeletionCommitInput): Promise<void> {
   await enqueueForResource(`${account.id}|${input.href}`, async () => {
     if (input.pendingDeletionId && consumePendingDeletionSuperseded(input.pendingDeletionId)) {
@@ -61,7 +66,7 @@ export async function commitEventDeletion(account: Account, input: DeletionCommi
     if (input.scope === 'this') {
       await updateEvent(account, input.href, injectExdate(masterIcs, occurrence, resolveTimezone(account)));
     } else if (input.scope === 'thisAndFollowing') {
-      const masterIsAllDay = /^DTSTART[^:\r\n]*:\d{8}\r?$/m.test(masterIcs);
+      const masterIsAllDay = /^DTSTART[^:\r\n]*:\d{8}\r?$/m.test(masterVeventBlock(masterIcs));
       const oneDayBefore = input.cutoffDate && masterIsAllDay
         ? dayjs(input.cutoffDate).subtract(1, 'day').toDate()
         : dayjs(occurrence).subtract(1, 'day').endOf('day').toDate();

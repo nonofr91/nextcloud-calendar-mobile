@@ -3,7 +3,8 @@ import { useDeleteEvent, useCreateEvent, useUpdateEvent } from '@/features/event
 import { deleteEvent, putEvent, buildEventHref, updateEvent, fetchEventIcs } from '@/services/nextcloud/caldav';
 import { deleteTalkRoom, createTalkRoom } from '@/services/nextcloud/talk';
 import { insertEvents, removeWhere, eventExists } from '@/database/eventWrites';
-import { deletePendingDeletion, deletePendingDeletionsForResource } from '@/database/pendingDeletions';
+import { cancelPendingDeletionAndInvalidateSync, deletePendingDeletion, deletePendingDeletionsForResource } from '@/database/pendingDeletions';
+import { syncCalendarDelta } from '@/database/sync';
 import { consumePendingDeletionSuperseded, hasPendingDeletion, releasePending, releasePendingDeletion, releasePendingDeletionOwnership } from '@/database/pendingWrites';
 import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
@@ -44,6 +45,7 @@ jest.mock('@/database/eventWrites', () => {
 jest.mock('@/database/pendingDeletions', () => ({
   deletePendingDeletion: jest.fn(async () => undefined),
   deletePendingDeletionsForResource: jest.fn(async () => 0),
+  cancelPendingDeletionAndInvalidateSync: jest.fn(async () => ({ calendar })),
 }));
 
 jest.mock('@/database/pendingWrites', () => ({
@@ -53,6 +55,14 @@ jest.mock('@/database/pendingWrites', () => ({
   hasPendingDeletion: jest.fn(() => true),
   consumePendingDeletionSuperseded: jest.fn(() => false),
 }));
+
+jest.mock('@/database/sync', () => {
+  const actual = jest.requireActual('@/database/sync');
+  return {
+    ...actual,
+    syncCalendarDelta: jest.fn(async () => undefined),
+  };
+});
 
 jest.mock('@/services/shared/writeQueue', () => ({
   enqueueForResource: jest.fn(async (_key: string, task: () => Promise<void>) => task()),
@@ -87,6 +97,8 @@ const mockedReleaseDeletion = releasePendingDeletion as jest.MockedFunction<type
 const mockedReleaseOwnership = releasePendingDeletionOwnership as jest.MockedFunction<typeof releasePendingDeletionOwnership>;
 const mockedHasDeletion = hasPendingDeletion as jest.MockedFunction<typeof hasPendingDeletion>;
 const mockedConsumeSuperseded = consumePendingDeletionSuperseded as jest.MockedFunction<typeof consumePendingDeletionSuperseded>;
+const mockedCancelAndInvalidate = cancelPendingDeletionAndInvalidateSync as jest.MockedFunction<typeof cancelPendingDeletionAndInvalidateSync>;
+const mockedRecoverySync = syncCalendarDelta as jest.MockedFunction<typeof syncCalendarDelta>;
 const mockedScheduleReplay = schedulePendingDeletionReplay as jest.MockedFunction<typeof schedulePendingDeletionReplay>;
 
 const account: Account = {
@@ -205,6 +217,26 @@ describe('useDeleteEvent — undo différé', () => {
     expect(mockedDeleteEvent).not.toHaveBeenCalled();
     expect(mockedRelease).not.toHaveBeenCalled();
     expect(mockedScheduleReplay).not.toHaveBeenCalled();
+  });
+
+  it('undo dont la restauration échoue → annulation durable + recovery sync, jamais replay delete', async () => {
+    const { result } = renderHook(() => useDeleteEvent(account));
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+    });
+    const toast = lastToast();
+    mockedInsert.mockRejectedValueOnce(new Error('sqlite full'));
+
+    await act(async () => {
+      toast.onDismiss?.('action');
+      await toast.onAction?.();
+      await Promise.resolve();
+    });
+
+    expect(mockedCancelAndInvalidate).toHaveBeenCalledWith('journal-1');
+    expect(mockedRecoverySync).toHaveBeenCalledWith(account, calendar, { forceFull: true });
+    expect(mockedScheduleReplay).not.toHaveBeenCalled();
+    expect(lastToast().type).toBe('error');
   });
 
   it('fin de fenêtre (timeout) → commit serveur de la suppression', async () => {

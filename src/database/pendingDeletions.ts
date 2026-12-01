@@ -1,7 +1,8 @@
-import { Q } from '@nozbe/watermelondb';
-import type { RecurrenceEditScope } from '@/types';
+import { Model, Q } from '@nozbe/watermelondb';
+import type { CalendarMeta, RecurrenceEditScope } from '@/types';
 
 import { getDatabaseInstance } from './DatabaseProvider';
+import Calendar from './models/Calendar';
 import PendingDeletion from './models/PendingDeletion';
 import { markPendingDeletionSuperseded, releasePending, releasePendingDeletion } from './pendingWrites';
 import { safeWrite } from './utils/safeTransaction';
@@ -116,4 +117,51 @@ export async function deletePendingDeletionsForResource(
     releasePending(parseEventKeys(row.eventKeys));
   }
   return rows.length;
+}
+
+export interface PendingDeletionCancellation {
+  calendar?: CalendarMeta;
+}
+
+// Annulation undo : la suppression ne doit plus être rejouée, mais les rows
+// locales peuvent être restées tombstoned si la restauration précédente a
+// échoué. Invalider le token dans le même batch que la purge garantit que la
+// prochaine synchro repart en full et récupère la copie serveur inchangée.
+export async function cancelPendingDeletionAndInvalidateSync(
+  id: string,
+): Promise<PendingDeletionCancellation | undefined> {
+  const row = await findPendingDeletion(id);
+  if (!row) return undefined;
+  const db = getDatabaseInstance();
+  const calendarRow = (
+    await db.get<Calendar>('calendars')
+      .query(Q.where('account_id', row.accountId), Q.where('remote_id', row.calendarId))
+      .fetch()
+  )[0];
+  await safeWrite(db, async () => {
+    const ops: Model[] = [row.prepareDestroyPermanently()];
+    if (calendarRow) {
+      ops.push(calendarRow.prepareUpdate((record) => {
+        record.syncToken = undefined;
+      }));
+    }
+    await db.batch(...ops);
+  }, 10000, 'cancelPendingDeletionAndInvalidateSync');
+  return {
+    calendar: calendarRow ? {
+      id: calendarRow.remoteId,
+      accountId: calendarRow.accountId,
+      displayName: calendarRow.displayName,
+      color: calendarRow.color,
+      ctag: calendarRow.ctag,
+      url: calendarRow.url,
+      slug: calendarRow.slug,
+      isSubscribed: calendarRow.isSubscribed,
+      isReadOnly: calendarRow.isReadOnly,
+      sourceUrl: calendarRow.sourceUrl,
+      supportsEvents: calendarRow.supportsEvents,
+      order: calendarRow.calendarOrder,
+      isShared: calendarRow.isShared,
+    } : undefined,
+  };
 }
