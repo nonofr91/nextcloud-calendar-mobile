@@ -208,6 +208,26 @@ describe('replayPendingDeletions', () => {
     expect(mockedUpdateEvent.mock.calls[0][2]).not.toContain('UNTIL=20260108');
   });
 
+  it('ignores an all-day exception cutoff when the fetched series master is timed', async () => {
+    mockedList.mockResolvedValue([{
+      ...row,
+      baseUid: 'timed-serie',
+      href: '/remote.php/dav/calendars/john/perso/timed-serie.ics',
+      scope: 'thisAndFollowing',
+      occurrenceStart: Date.UTC(2026, 0, 10, 9),
+      cutoffDate: '2026-01-10',
+      eventKeys: ['acc-1|cal-1|timed-serie_occ_1'],
+      isRecurring: true,
+    }]);
+    mockedFetchIcs.mockResolvedValue('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:timed-serie\r\nDTSTART:20260101T090000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
+
+    const result = await replayPendingDeletions([account]);
+
+    expect(result.replayed).toBe(1);
+    expect(mockedUpdateEvent.mock.calls[0][2]).toMatch(/UNTIL=20260109T\d{6}Z/);
+    expect(mockedUpdateEvent.mock.calls[0][2]).not.toContain('UNTIL=20260109T000000Z');
+  });
+
   it('reschedules staggered replay deadlines independently', async () => {
     jest.useFakeTimers();
     try {

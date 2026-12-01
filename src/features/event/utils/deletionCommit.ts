@@ -61,7 +61,8 @@ export async function commitEventDeletion(account: Account, input: DeletionCommi
     if (input.scope === 'this') {
       await updateEvent(account, input.href, injectExdate(masterIcs, occurrence, resolveTimezone(account)));
     } else if (input.scope === 'thisAndFollowing') {
-      const oneDayBefore = input.cutoffDate
+      const masterIsAllDay = /^DTSTART[^:\r\n]*:\d{8}\r?$/m.test(masterIcs);
+      const oneDayBefore = input.cutoffDate && masterIsAllDay
         ? dayjs(input.cutoffDate).subtract(1, 'day').toDate()
         : dayjs(occurrence).subtract(1, 'day').endOf('day').toDate();
       await updateEvent(account, input.href, truncateRruleUntil(masterIcs, oneDayBefore));

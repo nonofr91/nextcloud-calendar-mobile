@@ -613,13 +613,28 @@ export function useDeleteEvent(account: Account) {
         try {
           await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
         } catch (error) {
-          // Si la restauration locale échoue, l'événement reste supprimé
-          // localement : l'intention doit alors redevenir replayable plutôt
-          // que rester possédée indéfiniment par une fenêtre undo disparue.
+          // Undo est une annulation : elle ne doit jamais devenir une
+          // suppression serveur différée. Le serveur n'a pas encore été
+          // modifié ; purger le journal annule durablement l'intention. Si
+          // cette purge échoue aussi, l'ownership live reste en place et
+          // bloque tout replay dans ce processus.
+          let cancellationPersisted = false;
           if (journalId) {
-            releasePendingDeletionOwnership(journalId);
-            scheduleReplay();
+            try {
+              await deletePendingDeletion(journalId);
+              cancellationPersisted = true;
+            } catch (cleanupError) {
+              console.warn('[useDeleteEvent] undo cancellation cleanup failed:', String(cleanupError));
+            }
           }
+          if (journalId && cancellationPersisted) {
+            releasePendingDeletion(journalId);
+            releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
+          }
+          showToast({
+            type: 'error',
+            message: `${i18n.t('event.errorUpdateFailed')} — ${describeMutationError(error)}`,
+          });
           console.warn('[useDeleteEvent] undo restore failed:', String(error));
           return;
         }
