@@ -633,11 +633,7 @@ export function useDeleteEvent(account: Account) {
             releasePendingDeletion(journalId);
             releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
             if (recoveryCalendar) {
-              const lostTimes = removed.flatMap((e) => [e.dtstart.getTime(), e.dtend.getTime()]);
-              void syncCalendarDelta(account, recoveryCalendar, {
-                forceFull: true,
-                includeTimestamps: lostTimes,
-              }).catch((syncError) => {
+              void syncCalendarDelta(account, recoveryCalendar, { forceFull: true }).catch((syncError) => {
                 console.warn('[useDeleteEvent] undo recovery sync failed:', String(syncError));
               });
             }

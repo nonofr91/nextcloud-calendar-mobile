@@ -192,21 +192,6 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(batch).toHaveBeenCalled();
   });
 
-  it('forceFull + includeTimestamps élargit la fenêtre au-delà de l’horizon', async () => {
-    mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
-    mockFetchEvents.mockResolvedValue([]);
-    const { db } = makeDb({ calendarRow: tokenRow(), eventRows: [] });
-    mockGetDb.mockReturnValue(db);
-
-    const distant = Date.parse('2035-06-15T10:00:00Z');
-    await syncCalendarDelta(account, calendar, { forceFull: true, includeTimestamps: [distant] });
-
-    const [, , rangeStart, rangeEnd] = mockFetchEvents.mock.calls[0];
-    // Sans élargissement, la fin resterait à horizon +18 mois (~2028) — bien avant 2035.
-    expect(rangeEnd.getTime()).toBeGreaterThanOrEqual(distant);
-    expect(rangeStart.getTime()).toBeLessThan(distant);
-  });
-
   it('keeps the multiget path for a token-backed delta sync', async () => {
     mockSyncCollection.mockResolvedValue({ changed: ['h1'], deleted: [], newToken: 't2', reset: false });
     mockFetchByHrefs.mockResolvedValue({ events: [evt('h1')], returnedHrefs: new Set(['h1']) });

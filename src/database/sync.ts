@@ -548,7 +548,7 @@ async function collectByHref(events: Collection<Event>, accountId: string, hrefs
 export async function syncCalendarDelta(
     account: Account,
     calendar: CalendarMeta,
-    options?: { forceFull?: boolean; includeTimestamps?: readonly number[] },
+    options?: { forceFull?: boolean },
 ): Promise<void> {
     const db = getDatabaseInstance();
     const events = db.get<Event>('events');
@@ -579,21 +579,16 @@ export async function syncCalendarDelta(
     const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
-        // La recovery undo connaît les dates exactes des rows perdues : la
-        // fenêtre est élargie pour les couvrir, sinon un événement ouvert via
-        // Go to Date hors de l'horizon ±18 mois resterait invisible jusqu'à
-        // ce qu'une synchro de plage le revoie.
-        let windowStart = horizon.start;
-        let windowEnd = horizon.end;
-        for (const ts of options?.includeTimestamps ?? []) {
-            if (!Number.isFinite(ts)) continue;
-            if (ts < windowStart.getTime()) windowStart = new Date(ts);
-            if (ts > windowEnd.getTime()) windowEnd = new Date(ts);
-        }
-        const fetched = await fetchEvents(account, calendar, windowStart, windowEnd);
+        // La fenêtre reste l'horizon standard même pour une recovery undo :
+        // l'élargir aux dates de rows lointaines consommerait le plafond
+        // d'expansion (1 000 occurrences/série, les plus anciennes d'abord)
+        // et les occurrences manquantes seraient alors tombstoned à tort par
+        // la réconciliation. Les rows hors horizon sont restaurées par la
+        // synchro de plage quand l'utilisateur navigue à leurs dates.
+        const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
 
-        const startMs = windowStart.getTime();
-        const endMs = windowEnd.getTime();
+        const startMs = horizon.start.getTime();
+        const endMs = horizon.end.getTime();
         await safeWrite(db, async () => {
             const ops = [];
             const existing = await events

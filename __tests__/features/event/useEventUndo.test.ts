@@ -234,10 +234,7 @@ describe('useDeleteEvent — undo différé', () => {
     });
 
     expect(mockedCancelAndInvalidate).toHaveBeenCalledWith('journal-1');
-    expect(mockedRecoverySync).toHaveBeenCalledWith(account, calendar, {
-      forceFull: true,
-      includeTimestamps: [event.dtstart.getTime(), event.dtend.getTime()],
-    });
+    expect(mockedRecoverySync).toHaveBeenCalledWith(account, calendar, { forceFull: true });
     expect(mockedScheduleReplay).not.toHaveBeenCalled();
     expect(lastToast().type).toBe('error');
   });
