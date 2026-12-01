@@ -1,7 +1,7 @@
 import { replayPendingDeletions, schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import { deleteEvent, fetchEventIcs, updateEvent } from '@/services/nextcloud/caldav';
 import { listPendingDeletions, deletePendingDeletion } from '@/database/pendingDeletions';
-import { matchesPendingDeletion, pendingKeys, releasePending, releasePendingDeletion } from '@/database/pendingWrites';
+import { markPendingDeletion, markPendingDeletionSuperseded, matchesPendingDeletion, pendingKeys, releasePending, releasePendingDeletion } from '@/database/pendingWrites';
 import type { Account } from '@/types';
 
 jest.mock('@/services/nextcloud/caldav', () => ({
@@ -48,6 +48,9 @@ const mockedUpdateEvent = updateEvent as jest.MockedFunction<typeof updateEvent>
 function cleanupPending(): void {
   while (pendingKeys().size > 0) releasePending([...pendingKeys()]);
   releasePendingDeletion('deletion-1');
+  releasePendingDeletion('deletion-first');
+  releasePendingDeletion('deletion-second');
+  releasePendingDeletion('allday-serie');
 }
 
 beforeEach(() => {
@@ -159,6 +162,80 @@ describe('replayPendingDeletions', () => {
       href: row.href,
       occurrenceStart: 1,
     })).toBe(true);
+  });
+
+
+  it('does not replay a row still owned by its live undo window', async () => {
+    mockedList.mockResolvedValue([row]);
+    markPendingDeletion(row.id, row, { live: true });
+
+    const result = await replayPendingDeletions([account]);
+
+    expect(result).toEqual({ replayed: 0, remaining: 0, skipped: 0 });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+    expect(mockedDeleteRow).not.toHaveBeenCalled();
+  });
+
+  it('does not commit or clean again a row superseded by a newer import while queued', async () => {
+    mockedList.mockResolvedValue([row]);
+    markPendingDeletionSuperseded(row.id);
+
+    const result = await replayPendingDeletions([account]);
+
+    expect(result).toEqual({ replayed: 0, remaining: 0, skipped: 1 });
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+    expect(mockedDeleteRow).not.toHaveBeenCalled();
+  });
+
+  it('uses the persisted all-day cutoff date instead of the stored instant', async () => {
+    mockedList.mockResolvedValue([{
+      ...row,
+      baseUid: 'allday-serie',
+      href: '/remote.php/dav/calendars/john/perso/allday-serie.ics',
+      scope: 'thisAndFollowing',
+      occurrenceStart: Date.UTC(2026, 0, 9),
+      cutoffDate: '2026-01-10',
+      eventKeys: ['acc-1|cal-1|allday-serie_occ_1'],
+      isRecurring: true,
+    }]);
+    mockedFetchIcs.mockResolvedValue('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:allday-serie\r\nDTSTART;VALUE=DATE:20260101\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
+
+    const result = await replayPendingDeletions([account]);
+
+    expect(result.replayed).toBe(1);
+    expect(mockedUpdateEvent).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateEvent.mock.calls[0][2]).toContain('UNTIL=20260109');
+    expect(mockedUpdateEvent.mock.calls[0][2]).not.toContain('UNTIL=20260108');
+  });
+
+  it('reschedules staggered replay deadlines independently', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(100000);
+      const first = { ...row, id: 'deletion-first', replayAfter: 101000, eventKeys: ['acc-1|cal-1|first'] };
+      const second = { ...row, id: 'deletion-second', replayAfter: 102000, eventKeys: ['acc-1|cal-1|second'] };
+      let rows = [first, second];
+      mockedList.mockImplementation(async () => rows);
+      mockedDeleteRow.mockImplementation(async (id: string) => {
+        rows = rows.filter((candidate) => candidate.id !== id);
+      });
+
+      schedulePendingDeletionReplay(() => [account], 1000);
+      await jest.advanceTimersByTimeAsync(999);
+      expect(mockedDeleteEvent).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(1);
+      expect(mockedDeleteRow).toHaveBeenCalledWith('deletion-first');
+
+      await jest.advanceTimersByTimeAsync(999);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(2);
+      expect(mockedDeleteRow).toHaveBeenCalledWith('deletion-second');
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('treats a 404 DELETE as already committed and clears the journal', async () => {

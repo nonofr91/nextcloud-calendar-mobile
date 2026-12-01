@@ -378,6 +378,19 @@ END:VEVENT`;
 
     expect(twice.match(/EXDATE/g)).toHaveLength(1);
   });
+
+  it('does not mistake quoted EXDATE text for a real EXDATE property', () => {
+    const slot = new Date('2026-03-10T13:00:00Z');
+    const quoted = master.replace(
+      'SUMMARY:Weekly 14h\r\n',
+      'SUMMARY:Weekly 14h\r\nDESCRIPTION:Notes mention EXDATE;TZID=Europe/Paris:20260310T140000 as text\r\n',
+    );
+
+    const out = injectExdate(wrap(quoted), slot, 'Europe/Paris');
+
+    expect(out.split(/\r?\n/).some((line) => line === 'EXDATE;TZID=Europe/Paris:20260310T140000')).toBe(true);
+    expect(out.match(/EXDATE/g)).toHaveLength(2); // texte cité + vraie propriété injectée
+  });
 });
 
 describe('upsertOverride', () => {

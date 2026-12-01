@@ -35,6 +35,7 @@ describe('database migrations', () => {
     expect(table.columns.href.isIndexed).toBe(true);
     expect(table.columns.event_keys).toBeTruthy();
     expect(table.columns.replay_after).toBeTruthy();
+    expect(table.columns.cutoff_date).toBeTruthy();
 
     const v16 = migrations.sortedMigrations.find((migration) => migration.toVersion === 16);
     expect(v16?.steps.some((step) => step.type === 'create_table' && step.schema.name === 'pending_deletions')).toBe(true);

@@ -12,6 +12,7 @@ export default class PendingDeletion extends Model {
   @field('base_uid') baseUid: string;
   @field('scope') scope: string;
   @field('occurrence_start') occurrenceStart?: number;
+  @field('cutoff_date') cutoffDate?: string;
   @field('event_keys') eventKeys: string;
   @field('replay_after') replayAfter: number;
   @field('is_recurring') isRecurring: boolean;

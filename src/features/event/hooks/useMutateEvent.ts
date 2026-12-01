@@ -24,11 +24,11 @@ import {
   shiftSeriesDates,
 } from '@/database/eventWrites';
 import { deletePendingDeletion } from '@/database/pendingDeletions';
-import { releasePending, releasePendingDeletion } from '@/database/pendingWrites';
+import { hasPendingDeletion, releasePending, releasePendingDeletion, releasePendingDeletionOwnership } from '@/database/pendingWrites';
 import { enqueueForResource } from '@/services/shared/writeQueue';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
-import { commitEventDeletion } from '@/features/event/utils/deletionCommit';
+import { commitEventDeletion, PendingDeletionSupersededError, putEventSupersedingDeletion } from '@/features/event/utils/deletionCommit';
 import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import { resolveTimezone } from '@/features/event/utils/timezone';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
@@ -231,7 +231,7 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
         const resolved = await resolveLocationAndDescription(account, input);
         const timezone = resolveTimezone(account);
         const ics = buildIcsForInput(uid, input, resolved.location, resolved.description, timezone, 0, input.extraLines);
-        await putEvent(account, calendar, uid, ics);
+        await putEventSupersedingDeletion(account, calendar, uid, ics);
 
         const real = input.rrule
           ? expandOccurrences(uid, input, calendar, account, resolved)
@@ -560,6 +560,9 @@ export function useDeleteEvent(account: Account) {
         baseUid: base,
         scope,
         occurrenceStart: scope === 'all' ? undefined : occurrenceStart,
+        cutoffDate: event.allDay && scope === 'thisAndFollowing'
+          ? dayjs(occurrenceSlot(event)).format('YYYY-MM-DD')
+          : undefined,
         isRecurring: !!event.isRecurring,
       };
       let removalFailed = false;
@@ -596,9 +599,30 @@ export function useDeleteEvent(account: Account) {
         );
       })();
 
+      const scheduleReplay = () => schedulePendingDeletionReplay(() => {
+        const fresh = getAccounts();
+        return fresh.length > 0 ? fresh : [account];
+      });
+
       const undo = async () => {
         const { removed, journalId } = await removal;
-        await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
+        // Un réimport réussi sur la même ressource supersedes l'intention de
+        // suppression. Le vieux toast peut rester visible quelques secondes :
+        // son undo ne doit alors pas réécraser la copie réimportée.
+        if (journalId && !hasPendingDeletion(journalId)) return;
+        try {
+          await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
+        } catch (error) {
+          // Si la restauration locale échoue, l'événement reste supprimé
+          // localement : l'intention doit alors redevenir replayable plutôt
+          // que rester possédée indéfiniment par une fenêtre undo disparue.
+          if (journalId) {
+            releasePendingDeletionOwnership(journalId);
+            scheduleReplay();
+          }
+          console.warn('[useDeleteEvent] undo restore failed:', String(error));
+          return;
+        }
         if (journalId) releasePendingDeletion(journalId);
         releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
       };
@@ -612,25 +636,30 @@ export function useDeleteEvent(account: Account) {
         if (removalFailed) return;
         const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
         let keepPendingForRetry = false;
+        let superseded = false;
         try {
           try {
             await commitEventDeletion(account, {
               href: event.href,
               scope,
               occurrenceStart: journalDraft.occurrenceStart,
+              cutoffDate: journalDraft.cutoffDate,
               isRecurring: !!event.isRecurring,
+              pendingDeletionId: journalId,
             });
           } catch (error) {
+            if (error instanceof PendingDeletionSupersededError) {
+              superseded = true;
+              return;
+            }
             // Après expiration de la fenêtre undo, la suppression est une
             // intention durable : ne jamais restaurer ni purger le journal sur
             // un simple échec réseau/serveur. La row reste éligible au replay
             // après restart ; le scheduler couvre le cas où l'app reste ouverte.
             if (journalId) {
               keepPendingForRetry = true;
-              schedulePendingDeletionReplay(() => {
-                const fresh = getAccounts();
-                return fresh.length > 0 ? fresh : [account];
-              });
+              releasePendingDeletionOwnership(journalId);
+              scheduleReplay();
               showToast({
                 type: 'error',
                 message: `${i18n.t('event.errorDeleteWillRetry')} — ${describeMutationError(error)}`,
@@ -660,7 +689,7 @@ export function useDeleteEvent(account: Account) {
           // Un commit live réussi ou restauré libère le refcount historique.
           // Un échec avec journal conservé doit au contraire le garder : le
           // replay réussi fera le release symétrique avec la purge du journal.
-          if (!keepPendingForRetry) releasePending(marked);
+          if (!keepPendingForRetry && !superseded) releasePending(marked);
         }
       };
 

@@ -39,13 +39,39 @@ export interface PendingDeletionEventLike {
 }
 
 const pendingDeletionIntents = new Map<string, PendingDeletionIntent>();
+const livePendingDeletionIds = new Set<string>();
+const supersededPendingDeletionIds = new Set<string>();
 
-export function markPendingDeletion(id: string, intent: PendingDeletionIntent): void {
+export function markPendingDeletion(
+    id: string,
+    intent: PendingDeletionIntent,
+    opts?: { live?: boolean },
+): void {
     pendingDeletionIntents.set(id, { ...intent, eventKeys: [...intent.eventKeys] });
+    if (opts?.live) livePendingDeletionIds.add(id);
 }
 
 export function releasePendingDeletion(id: string): void {
     pendingDeletionIntents.delete(id);
+    livePendingDeletionIds.delete(id);
+}
+
+export function releasePendingDeletionOwnership(id: string): void {
+    livePendingDeletionIds.delete(id);
+}
+
+export function isPendingDeletionLive(id: string): boolean {
+    return livePendingDeletionIds.has(id);
+}
+
+export function markPendingDeletionSuperseded(id: string): void {
+    supersededPendingDeletionIds.add(id);
+}
+
+export function consumePendingDeletionSuperseded(id: string): boolean {
+    const superseded = supersededPendingDeletionIds.has(id);
+    supersededPendingDeletionIds.delete(id);
+    return superseded;
 }
 
 export function hasPendingDeletion(id: string): boolean {

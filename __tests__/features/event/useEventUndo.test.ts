@@ -3,8 +3,8 @@ import { useDeleteEvent, useCreateEvent, useUpdateEvent } from '@/features/event
 import { deleteEvent, putEvent, buildEventHref, updateEvent, fetchEventIcs } from '@/services/nextcloud/caldav';
 import { deleteTalkRoom, createTalkRoom } from '@/services/nextcloud/talk';
 import { insertEvents, removeWhere, eventExists } from '@/database/eventWrites';
-import { deletePendingDeletion } from '@/database/pendingDeletions';
-import { releasePending, releasePendingDeletion } from '@/database/pendingWrites';
+import { deletePendingDeletion, deletePendingDeletionsForResource } from '@/database/pendingDeletions';
+import { consumePendingDeletionSuperseded, hasPendingDeletion, releasePending, releasePendingDeletion, releasePendingDeletionOwnership } from '@/database/pendingWrites';
 import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 
@@ -43,11 +43,15 @@ jest.mock('@/database/eventWrites', () => {
 
 jest.mock('@/database/pendingDeletions', () => ({
   deletePendingDeletion: jest.fn(async () => undefined),
+  deletePendingDeletionsForResource: jest.fn(async () => 0),
 }));
 
 jest.mock('@/database/pendingWrites', () => ({
   releasePending: jest.fn(),
   releasePendingDeletion: jest.fn(),
+  releasePendingDeletionOwnership: jest.fn(),
+  hasPendingDeletion: jest.fn(() => true),
+  consumePendingDeletionSuperseded: jest.fn(() => false),
 }));
 
 jest.mock('@/services/shared/writeQueue', () => ({
@@ -78,7 +82,11 @@ const mockedDeleteEvent = deleteEvent as jest.MockedFunction<typeof deleteEvent>
 const mockedPutEvent = putEvent as jest.MockedFunction<typeof putEvent>;
 const mockedRelease = releasePending as jest.MockedFunction<typeof releasePending>;
 const mockedDeleteJournal = deletePendingDeletion as jest.MockedFunction<typeof deletePendingDeletion>;
+const mockedDeleteResourceJournals = deletePendingDeletionsForResource as jest.MockedFunction<typeof deletePendingDeletionsForResource>;
 const mockedReleaseDeletion = releasePendingDeletion as jest.MockedFunction<typeof releasePendingDeletion>;
+const mockedReleaseOwnership = releasePendingDeletionOwnership as jest.MockedFunction<typeof releasePendingDeletionOwnership>;
+const mockedHasDeletion = hasPendingDeletion as jest.MockedFunction<typeof hasPendingDeletion>;
+const mockedConsumeSuperseded = consumePendingDeletionSuperseded as jest.MockedFunction<typeof consumePendingDeletionSuperseded>;
 const mockedScheduleReplay = schedulePendingDeletionReplay as jest.MockedFunction<typeof schedulePendingDeletionReplay>;
 
 const account: Account = {
@@ -125,6 +133,8 @@ beforeEach(() => {
     void predicate;
     return [event];
   });
+  mockedHasDeletion.mockReturnValue(true);
+  mockedConsumeSuperseded.mockReturnValue(false);
 });
 
 describe('useDeleteEvent — undo différé', () => {
@@ -160,6 +170,41 @@ describe('useDeleteEvent — undo différé', () => {
     expect(mockedDeleteJournal).not.toHaveBeenCalled();
     expect(mockedDeleteEvent).not.toHaveBeenCalled();
     expect(mockedRelease).toHaveBeenCalled();
+  });
+
+  it('undo après supersession par réimport → no-op, ne réécrase pas la nouvelle copie', async () => {
+    const { result } = renderHook(() => useDeleteEvent(account));
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+    });
+    const toast = lastToast();
+    mockedHasDeletion.mockReturnValue(false);
+
+    await act(async () => {
+      toast.onDismiss?.('action');
+      await toast.onAction?.();
+    });
+
+    expect(mockedInsert).not.toHaveBeenCalled();
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+  });
+
+  it('commit superseded par réimport dans la writeQueue → no-op sans double release', async () => {
+    const { result } = renderHook(() => useDeleteEvent(account));
+    await act(async () => {
+      await result.current.mutateAsync({ event });
+    });
+    const toast = lastToast();
+    mockedConsumeSuperseded.mockReturnValue(true);
+
+    await act(async () => {
+      toast.onDismiss?.('timeout');
+      await Promise.resolve();
+    });
+
+    expect(mockedDeleteEvent).not.toHaveBeenCalled();
+    expect(mockedRelease).not.toHaveBeenCalled();
+    expect(mockedScheduleReplay).not.toHaveBeenCalled();
   });
 
   it('fin de fenêtre (timeout) → commit serveur de la suppression', async () => {
@@ -202,6 +247,7 @@ describe('useDeleteEvent — undo différé', () => {
     expect(mockedDeleteJournal).not.toHaveBeenCalled();
     expect(mockedReleaseDeletion).not.toHaveBeenCalled();
     expect(mockedRelease).not.toHaveBeenCalled();
+    expect(mockedReleaseOwnership).toHaveBeenCalledWith('journal-1');
     expect(mockedScheduleReplay).toHaveBeenCalledTimes(1);
     expect(typeof mockedScheduleReplay.mock.calls[0][0]).toBe('function');
     const errorToast = lastToast();
@@ -556,6 +602,11 @@ describe('useCreateEvent — undo de création', () => {
 
     expect(ok).toBe(true);
     expect(mockedExists).toHaveBeenCalledWith('acc-1', 'cal-1', 'evt-1');
+    expect(mockedDeleteResourceJournals).toHaveBeenCalledWith(
+      'acc-1',
+      'cal-1',
+      '/remote.php/dav/calendars/x/perso/evt-1.ics',
+    );
     const toast = lastToast();
     expect(toast.type).toBe('success');
     expect(toast.actionLabel).toBeUndefined();

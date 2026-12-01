@@ -1,6 +1,7 @@
 import { deletePendingDeletion, listPendingDeletions, type PendingDeletionRecord } from '@/database/pendingDeletions';
 import {
   hasPendingDeletion,
+  isPendingDeletionLive,
   markPending,
   markPendingDeletion,
   releasePending,
@@ -8,7 +9,7 @@ import {
 } from '@/database/pendingWrites';
 import type { Account } from '@/types';
 
-import { commitEventDeletion } from './deletionCommit';
+import { commitEventDeletion, PendingDeletionSupersededError } from './deletionCommit';
 
 export interface PendingDeletionReplayResult {
   replayed: number;
@@ -30,20 +31,31 @@ async function clearReplayedDeletion(row: PendingDeletionRecord): Promise<void> 
   }
 }
 
-async function replayRows(accounts: Account[]): Promise<PendingDeletionReplayResult> {
-  const now = Date.now();
-  const allRows = await listPendingDeletions();
+function hydrateRows(rows: PendingDeletionRecord[]): void {
   // Toutes les lignes réhydratent leur garde-fou immédiatement, même si leur
   // fenêtre d'undo n'est pas encore expirée : après un kill, l'utilisateur ne
   // peut plus annuler et une synchro ne doit jamais ressusciter la row locale.
-  // Seules les lignes échues sont commitées dans cette passe.
-  for (const row of allRows) {
+  for (const row of rows) {
     if (hasPendingDeletion(row.id)) continue;
     markPending(row.eventKeys);
     markPendingDeletion(row.id, row);
   }
-  const rows = allRows.filter((row) => row.replayAfter <= now);
-  const futureReplayTimes = allRows
+}
+
+export async function hydratePendingDeletionGuards(): Promise<void> {
+  hydrateRows(await listPendingDeletions());
+}
+
+async function replayRows(accounts: Account[]): Promise<PendingDeletionReplayResult> {
+  const now = Date.now();
+  const allRows = await listPendingDeletions();
+  hydrateRows(allRows);
+  // Une row live appartient au toast/undo ou au commit qui l'a créée. Tant que
+  // cette ownership n'est pas transférée, le replay ne doit pas la lire — sinon
+  // un undo timely mais bloqué derrière un writer peut être contourné.
+  const replayableRows = allRows.filter((row) => !isPendingDeletionLive(row.id));
+  const rows = replayableRows.filter((row) => row.replayAfter <= now);
+  const futureReplayTimes = replayableRows
     .filter((row) => row.replayAfter > now)
     .map((row) => row.replayAfter);
   const nextReplayAt = futureReplayTimes.length > 0 ? Math.min(...futureReplayTimes) : undefined;
@@ -61,8 +73,12 @@ async function replayRows(accounts: Account[]): Promise<PendingDeletionReplayRes
     }
 
     try {
-      await commitEventDeletion(account, row);
+      await commitEventDeletion(account, { ...row, pendingDeletionId: row.id });
     } catch (error) {
+      if (error instanceof PendingDeletionSupersededError) {
+        skipped += 1;
+        continue;
+      }
       remaining += 1;
       console.warn('[pendingDeletionReplay] replay failed:', String(error));
       continue;
@@ -115,12 +131,20 @@ export function schedulePendingDeletionReplay(
     retryTimer = undefined;
     retryTimerAt = 0;
     void replayPendingDeletions(accountsForReplay()).then((result) => {
+      const nextDeadlineDelay = result.nextReplayAt === undefined
+        ? undefined
+        : Math.max(result.nextReplayAt - Date.now(), 0);
       if (result.remaining === 0) {
         retryAttempt = 0;
+        if (nextDeadlineDelay !== undefined) schedulePendingDeletionReplay(accountsForReplay, nextDeadlineDelay);
         return;
       }
       advanceRetryAttempt();
-      schedulePendingDeletionReplay(accountsForReplay);
+      const failureDelay = retryDelay();
+      schedulePendingDeletionReplay(
+        accountsForReplay,
+        nextDeadlineDelay === undefined ? failureDelay : Math.min(nextDeadlineDelay, failureDelay),
+      );
     }, (error) => {
       console.warn('[pendingDeletionReplay] scheduled replay failed:', String(error));
       advanceRetryAttempt();

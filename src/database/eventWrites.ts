@@ -6,7 +6,7 @@ import { getDatabaseInstance } from './DatabaseProvider';
 import { mapEventToShared } from './mappers/event';
 import Event from './models/Event';
 import { findPendingDeletion, preparePendingDeletion, type PendingDeletionDraft } from './pendingDeletions';
-import { markPending, markPendingDeletion, releasePending } from './pendingWrites';
+import { markPending, markPendingDeletion, releasePending, releasePendingDeletion } from './pendingWrites';
 import { eventKey, prepareCreateEvent, seriesBaseUid, serializeAlarms, serializeGeo, writeEvent } from './sync';
 import { safeWrite } from './utils/safeTransaction';
 
@@ -183,6 +183,10 @@ async function removeWhereInternal(
         const journalRow = preparePendingDeletion(journal, keys);
         journalId = journalRow.id;
         journalIntent = { id: journalRow.id, intent: { ...journal, eventKeys: keys } };
+        // L'ownership live doit être posée avant le batch : dès que la row est
+        // lisible, un replay réseau peut la voir. Si le batch échoue, le catch
+        // rollback ce marqueur en même temps que les clés pending.
+        markPendingDeletion(journalIntent.id, journalIntent.intent, { live: true });
         ops.push(journalRow);
       }
       await db.batch(ops);
@@ -191,10 +195,10 @@ async function removeWhereInternal(
       // marquées, sinon la synchro ignorerait ces événements survivants
       // indéfiniment (plus jamais mises à jour ni re-téléchargés).
       if (track) releasePending(keys);
+      if (journalIntent) releasePendingDeletion(journalIntent.id);
       throw error;
     }
   }, 15000, 'removeWhere');
-  if (journalIntent) markPendingDeletion(journalIntent.id, journalIntent.intent);
   return { removed, journalId };
 }
 

@@ -45,6 +45,7 @@ export const mySchema = appSchema({
         { name: 'base_uid', type: 'string', isIndexed: true },
         { name: 'scope', type: 'string' },
         { name: 'occurrence_start', type: 'number', isOptional: true },
+        { name: 'cutoff_date', type: 'string', isOptional: true },
         { name: 'event_keys', type: 'string' },
         { name: 'replay_after', type: 'number' },
         { name: 'is_recurring', type: 'boolean' },
