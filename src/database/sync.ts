@@ -548,7 +548,7 @@ async function collectByHref(events: Collection<Event>, accountId: string, hrefs
 export async function syncCalendarDelta(
     account: Account,
     calendar: CalendarMeta,
-    options?: { forceFull?: boolean },
+    options?: { forceFull?: boolean; includeTimestamps?: readonly number[] },
 ): Promise<void> {
     const db = getDatabaseInstance();
     const events = db.get<Event>('events');
@@ -579,10 +579,21 @@ export async function syncCalendarDelta(
     const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
-        const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
+        // La recovery undo connaît les dates exactes des rows perdues : la
+        // fenêtre est élargie pour les couvrir, sinon un événement ouvert via
+        // Go to Date hors de l'horizon ±18 mois resterait invisible jusqu'à
+        // ce qu'une synchro de plage le revoie.
+        let windowStart = horizon.start;
+        let windowEnd = horizon.end;
+        for (const ts of options?.includeTimestamps ?? []) {
+            if (!Number.isFinite(ts)) continue;
+            if (ts < windowStart.getTime()) windowStart = new Date(ts);
+            if (ts > windowEnd.getTime()) windowEnd = new Date(ts);
+        }
+        const fetched = await fetchEvents(account, calendar, windowStart, windowEnd);
 
-        const startMs = horizon.start.getTime();
-        const endMs = horizon.end.getTime();
+        const startMs = windowStart.getTime();
+        const endMs = windowEnd.getTime();
         await safeWrite(db, async () => {
             const ops = [];
             const existing = await events
