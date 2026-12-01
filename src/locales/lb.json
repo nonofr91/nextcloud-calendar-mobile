@@ -205,6 +205,7 @@
     "errorCreateFailed": "Evenement konnt net erstallt ginn",
     "errorUpdateFailed": "Evenement konnt net aktualiséiert ginn",
     "errorDeleteFailed": "Evenement konnt net geläscht ginn",
+    "errorDeleteWillRetry": "Evenement konnt net geläscht ginn; et gëtt automatesch nei probéiert",
     "errorTalkRoomCleanup": "Talk-Raum konnt net geläscht ginn",
     "alerts": "Erënnerungen",
     "availability": "Disponibilitéit",

@@ -1,4 +1,4 @@
-import { replayPendingDeletions } from '@/features/event/utils/pendingDeletionReplay';
+import { replayPendingDeletions, schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import { deleteEvent, fetchEventIcs, updateEvent } from '@/services/nextcloud/caldav';
 import { listPendingDeletions, deletePendingDeletion } from '@/database/pendingDeletions';
 import { matchesPendingDeletion, pendingKeys, releasePending, releasePendingDeletion } from '@/database/pendingWrites';
@@ -169,5 +169,36 @@ describe('replayPendingDeletions', () => {
     expect(result).toEqual({ replayed: 1, remaining: 0, skipped: 0 });
     expect(mockedDeleteRow).toHaveBeenCalledWith(row.id);
     expect(pendingKeys().has(key)).toBe(false);
+  });
+
+  it('schedules retries with backoff until a live deletion commit succeeds', async () => {
+    jest.useFakeTimers();
+    try {
+      mockedList.mockResolvedValue([row]);
+      mockedDeleteEvent
+        .mockRejectedValueOnce(new Error('server 500'))
+        .mockRejectedValueOnce(new Error('server 500'))
+        .mockResolvedValue(undefined);
+
+      schedulePendingDeletionReplay(() => [account]);
+      expect(mockedDeleteEvent).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(15000);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(1);
+      expect(mockedDeleteRow).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(29999);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(2);
+      expect(mockedDeleteRow).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(60000);
+      expect(mockedDeleteEvent).toHaveBeenCalledTimes(3);
+      expect(mockedDeleteRow).toHaveBeenCalledWith(row.id);
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 });

@@ -222,6 +222,7 @@
     "errorCreateFailed": "No se pudo crear el evento",
     "errorUpdateFailed": "No se pudo actualizar el evento",
     "errorDeleteFailed": "No se pudo eliminar el evento",
+    "errorDeleteWillRetry": "No se pudo eliminar el evento; se reintentará automáticamente",
     "errorTalkRoomCleanup": "Error al eliminar la sala de Talk",
     "errorDuplicateFailed": "No se pudo duplicar el evento",
     "alerts": "Avisos",

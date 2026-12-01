@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 
-import { useAccounts } from '@/hooks/useAccounts';
+import { getAccounts, useAccounts } from '@/hooks/useAccounts';
 import { useIsOnline } from '@/services/shared/network';
-import { replayPendingDeletions } from '@/features/event/utils/pendingDeletionReplay';
+import { replayPendingDeletions, schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 
 export function usePendingDeletionReplay(): void {
   const accounts = useAccounts();
@@ -10,8 +10,16 @@ export function usePendingDeletionReplay(): void {
 
   useEffect(() => {
     if (!online || accounts.length === 0) return;
-    void replayPendingDeletions(accounts).catch((error) => {
+    const accountsForReplay = () => {
+      const fresh = getAccounts();
+      return fresh.length > 0 ? fresh : accounts;
+    };
+    const retryLater = () => schedulePendingDeletionReplay(accountsForReplay);
+    void replayPendingDeletions(accounts).then((result) => {
+      if (result.remaining > 0) retryLater();
+    }).catch((error) => {
       console.warn('[usePendingDeletionReplay] replay failed:', String(error));
+      retryLater();
     });
   }, [accounts, online]);
 }

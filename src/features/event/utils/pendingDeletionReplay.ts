@@ -77,3 +77,40 @@ export function replayPendingDeletions(accounts: Account[]): Promise<PendingDele
   );
   return run;
 }
+
+export type PendingDeletionAccountsProvider = () => Account[];
+
+const RETRY_DELAYS_MS = [15000, 30000, 60000, 120000, 300000] as const;
+
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryAttempt = 0;
+
+function retryDelay(): number {
+  return RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)];
+}
+
+function advanceRetryAttempt(): void {
+  retryAttempt = Math.min(retryAttempt + 1, RETRY_DELAYS_MS.length - 1);
+}
+
+// Retry en mémoire seulement : la durabilité reste portée par la row SQLite.
+// Si l'app est tuée avant le timer, replayAfter est déjà passé et le replay au
+// démarrage reprend immédiatement le relais.
+export function schedulePendingDeletionReplay(accountsForReplay: PendingDeletionAccountsProvider): void {
+  if (retryTimer !== undefined) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    void replayPendingDeletions(accountsForReplay()).then((result) => {
+      if (result.remaining === 0) {
+        retryAttempt = 0;
+        return;
+      }
+      advanceRetryAttempt();
+      schedulePendingDeletionReplay(accountsForReplay);
+    }, (error) => {
+      console.warn('[pendingDeletionReplay] scheduled replay failed:', String(error));
+      advanceRetryAttempt();
+      schedulePendingDeletionReplay(accountsForReplay);
+    });
+  }, retryDelay());
+}

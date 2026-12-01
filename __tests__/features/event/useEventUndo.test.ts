@@ -4,7 +4,8 @@ import { deleteEvent, putEvent, buildEventHref, updateEvent, fetchEventIcs } fro
 import { deleteTalkRoom, createTalkRoom } from '@/services/nextcloud/talk';
 import { insertEvents, removeWhere, eventExists } from '@/database/eventWrites';
 import { deletePendingDeletion } from '@/database/pendingDeletions';
-import { releasePending } from '@/database/pendingWrites';
+import { releasePending, releasePendingDeletion } from '@/database/pendingWrites';
+import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 
 jest.mock('@/services/nextcloud/caldav', () => ({
@@ -53,6 +54,10 @@ jest.mock('@/services/shared/writeQueue', () => ({
   enqueueForResource: jest.fn(async (_key: string, task: () => Promise<void>) => task()),
 }));
 
+jest.mock('@/features/event/utils/pendingDeletionReplay', () => ({
+  schedulePendingDeletionReplay: jest.fn(),
+}));
+
 interface CapturedToast {
   type?: string;
   message: string;
@@ -73,6 +78,8 @@ const mockedDeleteEvent = deleteEvent as jest.MockedFunction<typeof deleteEvent>
 const mockedPutEvent = putEvent as jest.MockedFunction<typeof putEvent>;
 const mockedRelease = releasePending as jest.MockedFunction<typeof releasePending>;
 const mockedDeleteJournal = deletePendingDeletion as jest.MockedFunction<typeof deletePendingDeletion>;
+const mockedReleaseDeletion = releasePendingDeletion as jest.MockedFunction<typeof releasePendingDeletion>;
+const mockedScheduleReplay = schedulePendingDeletionReplay as jest.MockedFunction<typeof schedulePendingDeletionReplay>;
 
 const account: Account = {
   id: 'acc-1',
@@ -170,10 +177,11 @@ describe('useDeleteEvent — undo différé', () => {
     });
 
     expect(mockedDeleteEvent).toHaveBeenCalledWith(account, event.href);
+    expect(mockedDeleteJournal).toHaveBeenCalledWith('journal-1');
     expect(mockedRelease).toHaveBeenCalled();
   });
 
-  it('échec du commit → réinsertion locale + toast erreur', async () => {
+  it('échec du commit → journal conservé, pas de réinsertion, retry planifié + toast erreur', async () => {
     mockedDeleteEvent.mockRejectedValueOnce(new Error('network down'));
     const { result } = renderHook(() => useDeleteEvent(account));
 
@@ -190,7 +198,12 @@ describe('useDeleteEvent — undo différé', () => {
     });
 
     expect(mockedDeleteEvent).toHaveBeenCalled();
-    expect(mockedInsert).toHaveBeenCalledWith([event], { trackPending: false, clearDeletionJournalId: 'journal-1' });
+    expect(mockedInsert).not.toHaveBeenCalled();
+    expect(mockedDeleteJournal).not.toHaveBeenCalled();
+    expect(mockedReleaseDeletion).not.toHaveBeenCalled();
+    expect(mockedRelease).not.toHaveBeenCalled();
+    expect(mockedScheduleReplay).toHaveBeenCalledTimes(1);
+    expect(typeof mockedScheduleReplay.mock.calls[0][0]).toBe('function');
     const errorToast = lastToast();
     expect(errorToast.type).toBe('error');
   });

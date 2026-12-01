@@ -10,6 +10,7 @@ import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDte
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useToast } from '@/ui/toast/ToastProvider';
+import { getAccounts } from '@/hooks/useAccounts';
 import i18n from '@/utils/i18n';
 import {
   eventExists,
@@ -28,6 +29,7 @@ import { enqueueForResource } from '@/services/shared/writeQueue';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
 import { commitEventDeletion } from '@/features/event/utils/deletionCommit';
+import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
 import { resolveTimezone } from '@/features/event/utils/timezone';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
 
@@ -609,6 +611,7 @@ export function useDeleteEvent(account: Account) {
         // côté serveur malgré le message d'échec, sans possibilité d'undo.
         if (removalFailed) return;
         const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+        let keepPendingForRetry = false;
         try {
           try {
             await commitEventDeletion(account, {
@@ -618,8 +621,26 @@ export function useDeleteEvent(account: Account) {
               isRecurring: !!event.isRecurring,
             });
           } catch (error) {
-            await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
-            if (journalId) releasePendingDeletion(journalId);
+            // Après expiration de la fenêtre undo, la suppression est une
+            // intention durable : ne jamais restaurer ni purger le journal sur
+            // un simple échec réseau/serveur. La row reste éligible au replay
+            // après restart ; le scheduler couvre le cas où l'app reste ouverte.
+            if (journalId) {
+              keepPendingForRetry = true;
+              schedulePendingDeletionReplay(() => {
+                const fresh = getAccounts();
+                return fresh.length > 0 ? fresh : [account];
+              });
+              showToast({
+                type: 'error',
+                message: `${i18n.t('event.errorDeleteWillRetry')} — ${describeMutationError(error)}`,
+              });
+              return;
+            }
+            // Filet de sécurité pour une suppression locale sans journal
+            // persistant : seul ce cas peut être restauré, car rien ne
+            // garantirait sinon que l'intention survive à un redémarrage.
+            await insertEvents(removed, { trackPending: false });
             showToast({
               type: 'error',
               message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
@@ -636,7 +657,10 @@ export function useDeleteEvent(account: Account) {
             releasePendingDeletion(journalId);
           }
         } finally {
-          releasePending(marked);
+          // Un commit live réussi ou restauré libère le refcount historique.
+          // Un échec avec journal conservé doit au contraire le garder : le
+          // replay réussi fera le release symétrique avec la purge du journal.
+          if (!keepPendingForRetry) releasePending(marked);
         }
       };
 
