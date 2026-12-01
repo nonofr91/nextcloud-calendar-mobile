@@ -14,6 +14,7 @@ export interface PendingDeletionReplayResult {
   replayed: number;
   remaining: number;
   skipped: number;
+  nextReplayAt?: number;
 }
 
 let replayTail: Promise<void> = Promise.resolve();
@@ -42,6 +43,10 @@ async function replayRows(accounts: Account[]): Promise<PendingDeletionReplayRes
     markPendingDeletion(row.id, row);
   }
   const rows = allRows.filter((row) => row.replayAfter <= now);
+  const futureReplayTimes = allRows
+    .filter((row) => row.replayAfter > now)
+    .map((row) => row.replayAfter);
+  const nextReplayAt = futureReplayTimes.length > 0 ? Math.min(...futureReplayTimes) : undefined;
 
   let replayed = 0;
   let remaining = 0;
@@ -66,7 +71,8 @@ async function replayRows(accounts: Account[]): Promise<PendingDeletionReplayRes
     replayed += 1;
   }
 
-  return { replayed, remaining, skipped };
+  const result = { replayed, remaining, skipped };
+  return nextReplayAt === undefined ? result : { ...result, nextReplayAt };
 }
 
 export function replayPendingDeletions(accounts: Account[]): Promise<PendingDeletionReplayResult> {
@@ -83,6 +89,7 @@ export type PendingDeletionAccountsProvider = () => Account[];
 const RETRY_DELAYS_MS = [15000, 30000, 60000, 120000, 300000] as const;
 
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryTimerAt = 0;
 let retryAttempt = 0;
 
 function retryDelay(): number {
@@ -96,10 +103,17 @@ function advanceRetryAttempt(): void {
 // Retry en mémoire seulement : la durabilité reste portée par la row SQLite.
 // Si l'app est tuée avant le timer, replayAfter est déjà passé et le replay au
 // démarrage reprend immédiatement le relais.
-export function schedulePendingDeletionReplay(accountsForReplay: PendingDeletionAccountsProvider): void {
-  if (retryTimer !== undefined) return;
+export function schedulePendingDeletionReplay(
+  accountsForReplay: PendingDeletionAccountsProvider,
+  delayMs = retryDelay(),
+): void {
+  const runAt = Date.now() + delayMs;
+  if (retryTimer !== undefined && retryTimerAt <= runAt) return;
+  if (retryTimer !== undefined) clearTimeout(retryTimer);
+  retryTimerAt = runAt;
   retryTimer = setTimeout(() => {
     retryTimer = undefined;
+    retryTimerAt = 0;
     void replayPendingDeletions(accountsForReplay()).then((result) => {
       if (result.remaining === 0) {
         retryAttempt = 0;
@@ -112,5 +126,5 @@ export function schedulePendingDeletionReplay(accountsForReplay: PendingDeletion
       advanceRetryAttempt();
       schedulePendingDeletionReplay(accountsForReplay);
     });
-  }, retryDelay());
+  }, delayMs);
 }

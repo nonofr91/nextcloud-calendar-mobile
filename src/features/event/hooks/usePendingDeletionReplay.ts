@@ -14,9 +14,10 @@ export function usePendingDeletionReplay(): void {
       const fresh = getAccounts();
       return fresh.length > 0 ? fresh : accounts;
     };
-    const retryLater = () => schedulePendingDeletionReplay(accountsForReplay);
+    const retryLater = (delayMs?: number) => schedulePendingDeletionReplay(accountsForReplay, delayMs);
     void replayPendingDeletions(accounts).then((result) => {
       if (result.remaining > 0) retryLater();
+      if (result.nextReplayAt !== undefined) retryLater(Math.max(result.nextReplayAt - Date.now(), 0));
     }).catch((error) => {
       console.warn('[usePendingDeletionReplay] replay failed:', String(error));
       retryLater();

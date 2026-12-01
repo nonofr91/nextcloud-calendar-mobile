@@ -143,11 +143,12 @@ describe('replayPendingDeletions', () => {
   });
 
   it('hydrates the sync guard immediately but defers the server commit until replayAfter', async () => {
-    mockedList.mockResolvedValue([{ ...row, replayAfter: Date.now() + 60000 }]);
+    const replayAfter = Date.now() + 60000;
+    mockedList.mockResolvedValue([{ ...row, replayAfter }]);
 
     const result = await replayPendingDeletions([account]);
 
-    expect(result).toEqual({ replayed: 0, remaining: 0, skipped: 0 });
+    expect(result).toEqual({ replayed: 0, remaining: 0, skipped: 0, nextReplayAt: replayAfter });
     expect(mockedDeleteEvent).not.toHaveBeenCalled();
     expect(pendingKeys().has(key)).toBe(true);
     expect(matchesPendingDeletion({
