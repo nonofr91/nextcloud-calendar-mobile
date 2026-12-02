@@ -17,6 +17,16 @@ Workflow par batch : design Penpot d'abord (tokens, composants) → branche `fix
 - [x] Batch J — Détail événement — **MERGÉ (#58)** : sheets design system (portée récurrence édit+delete+drag&drop, menu actions Dupliquer+Partager ICS), a11y Sheet partagé corrigée (backdrop accessible=false — profit à toutes les sheets), partage validé end-to-end émulateur. Garde-fous review : partage/duplication masqués pour subscriptions (fuite credentials potentielle), duplication masquée pour tâches. **Suivis** : partage subscription sans credentials mono-événement, duplication task-aware VTODO, timing dismissal share, test expiration cache
 - [x] Perf transverse — émissions useEvents cheap (snapshots primitifs au lieu du fingerprint JSON), fenêtre de requête unifiée re-centrée ±120j (fin du glissement mensuel), toast suppression instantané découplé de l'écriture locale + garde anti double-suppression par scope (PR #59 — 4 rounds de review, dont fuite credentials évitée et pending-leak pré-existant corrigé). **Reste** : momentum scroll interrompu par les corrections d'ancre `scrollToOffset` dans `AgendaView` (Perf C, différé — mesuré mais non implémenté) (écritures user vs synchros ; 16,8s et 24s observés)
 
+## Ré-audit upstream 1.12.2 (2026-11-30) — correctif de méthode
+
+L'audit initial a été invalidé : l'émulateur contenait `1.6.2` (`versionCode=10602`) et non l'APK GitHub `1.12.2` (`versionCode=42`) à cause d'une incompatibilité de signature. Ré-audit refait sur AVD propre `nc-cal-api36-audit`. Notes complètes : `/home/bruno/nc-audit-1.12.2/reaudit-notes.md`.
+
+**Confirmé sur la vraie 1.12.2** : chip Agenda tronqué en français ; césure intra-mot « Coiffeu⏎r » ; bouton de connexion masqué par le clavier ; #452 reproduit (widget mois découpe un événement multiday en chips journalières au lieu d'une barre continue). Création/édition/suppression d'événement fonctionnelles ; suppression confirmée par dialog mais sans undo/feedback.
+
+**Non reproduit / à corriger dans le dossier** : message d'erreur login invisible (il est visible au-dessus du bouton une fois le clavier fermé) ; perte de saisie au simple passage en arrière-plan ; #358 toujours non reproduit mais mesure non benchmarkable.
+
+**Candidats batch correctifs upstream-safe** : overflow sélecteur de vue FR, césure intra-mot semaine, login caché par clavier, #452 widget multiday, #29 safe-area Notifications, #28 compte actif Invitations.
+
 ## Batch C — DÉCISIONS DESIGN ACTÉES (mockups /tmp/batchc-mockups/, arbitrage utilisateur 2026-11-29)
 
 1. **CTA = Option A** : bouton « Enregistrer » sticky bas de formulaire (pouce-friendly), désactivé grisé tant que titre vide ; coche header SUPPRIMÉE (une seule sortie d'action)
