@@ -86,6 +86,8 @@
     "drawerNoCalendars": "Pas de calendari",
     "calendarNotifications": "Notificacions per {{name}}",
     "calendarVisibility": "Afichar {{name}}",
+    "hideCalendar": "Amagar {{name}}",
+    "showCalendar": "Afichar {{name}}",
     "importIcs": "Importar un fichièr .ics",
     "showCompletedTasks": "Mostrar los prètzfets acabats",
     "syncError": "Fracàs de la sincronizacion — tocatz per tornar ensajar",
@@ -286,6 +288,10 @@
       "title": "Vista mesadièra",
       "grid": "Grasilha",
       "compact": "Compacta"
+    },
+    "quickToggles": {
+      "title": "Filtres rapids de calendièrs",
+      "label": "Afichar las fichas dels calendièrs jos la barra superiora"
     },
     "calendarZoom": "Zoom del calendari",
     "reset": "Reïnicializar",

@@ -85,6 +85,8 @@
     "drawerNoCalendars": "Kee Kalenner",
     "calendarNotifications": "Notifikatioune fir {{name}}",
     "calendarVisibility": "{{name}} uweisen",
+    "hideCalendar": "{{name}} verstoppen",
+    "showCalendar": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
     "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
@@ -291,6 +293,10 @@
       "title": "Mountusiicht",
       "grid": "Raster",
       "compact": "Kompakt"
+    },
+    "quickToggles": {
+      "title": "Schnell Kalenderfilter",
+      "label": "Kalender-Chips ënner der ueweschter Leescht weisen"
     },
     "calendarZoom": "Kalenner-Zoom",
     "reset": "Zerécksetzen",

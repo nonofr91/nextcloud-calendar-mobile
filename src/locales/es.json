@@ -86,6 +86,8 @@
     "drawerNoCalendars": "Ningún calendario",
     "calendarNotifications": "Notificaciones de {{name}}",
     "calendarVisibility": "Mostrar {{name}}",
+    "hideCalendar": "Ocultar {{name}}",
+    "showCalendar": "Mostrar {{name}}",
     "importIcs": "Importar archivo .ics",
     "showCompletedTasks": "Mostrar tareas completadas",
     "syncError": "Error de sincronización — toca para reintentar",
@@ -291,6 +293,10 @@
       "title": "Vista mensual",
       "grid": "Cuadrícula",
       "compact": "Compacta"
+    },
+    "quickToggles": {
+      "title": "Filtros rápidos de calendarios",
+      "label": "Mostrar chips de calendarios bajo la barra superior"
     },
     "calendarZoom": "Zoom del calendario",
     "reset": "Restablecer",

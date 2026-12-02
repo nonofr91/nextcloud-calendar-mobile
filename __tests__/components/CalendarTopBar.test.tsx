@@ -2,16 +2,40 @@ import React from 'react';
 import { render as rtlRender, fireEvent } from '@testing-library/react-native';
 import { ThemeWrapper } from '../helpers/theme';
 import { CalendarTopBar } from '@/features/calendar/components/CalendarTopBar';
+import { useSettingsStore } from '@/stores/settingsStore';
+import { useCalendarStore } from '@/stores/calendarStore';
+import type { CalendarMeta } from '@/types';
 
 const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: ThemeWrapper });
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
+function cal(slug: string, name: string): CalendarMeta {
+  return {
+    id: `remote-${slug}`,
+    accountId: 'acc-1',
+    displayName: name,
+    color: '#0082C9',
+    ctag: 'ctag',
+    url: `/remote.php/dav/calendars/user/${slug}/`,
+    slug,
+  };
+}
+
+function renderTopBar(calendars: CalendarMeta[] = []) {
+  return render(
+    <CalendarTopBar headerTitle="Sep" isToday={false} viewMode="month" calendars={calendars} onOpenDrawer={() => {}} onToday={() => {}} onSwitchMode={() => {}} onOpenGoToDate={() => {}} />,
+  );
+}
+
 describe('CalendarTopBar', () => {
+  beforeEach(() => {
+    useSettingsStore.setState({ calendarQuickTogglesEnabled: true });
+    useCalendarStore.setState({ hiddenCalendarIds: [] });
+  });
+
   it('exposes drawer, today and one selectable chip per mode', () => {
-    const { getByTestId } = render(
-      <CalendarTopBar headerTitle="Sep" isToday={false} viewMode="month" onOpenDrawer={() => {}} onToday={() => {}} onSwitchMode={() => {}} onOpenGoToDate={() => {}} />,
-    );
+    const { getByTestId } = renderTopBar();
     expect(getByTestId('calendar-drawer-open')).toBeTruthy();
     expect(getByTestId('calendar-today')).toBeTruthy();
     expect(getByTestId('calendar-mode-month').props.accessibilityState.selected).toBe(true);
@@ -21,9 +45,26 @@ describe('CalendarTopBar', () => {
   it('opens go-to-date when the title is tapped', () => {
     const onOpenGoToDate = jest.fn();
     const { getByTestId } = render(
-      <CalendarTopBar headerTitle="Sep" isToday={false} viewMode="month" onOpenDrawer={() => {}} onToday={() => {}} onSwitchMode={() => {}} onOpenGoToDate={onOpenGoToDate} />,
+      <CalendarTopBar headerTitle="Sep" isToday={false} viewMode="month" calendars={[]} onOpenDrawer={() => {}} onToday={() => {}} onSwitchMode={() => {}} onOpenGoToDate={onOpenGoToDate} />,
     );
     fireEvent.press(getByTestId('calendar-goto-date'));
     expect(onOpenGoToDate).toHaveBeenCalled();
+  });
+
+  it('shows quick toggle chips with several calendars when the setting is on', () => {
+    const { getByTestId } = renderTopBar([cal('work', 'Work'), cal('personal', 'Personal')]);
+    expect(getByTestId('calendar-toggle-work')).toBeTruthy();
+    expect(getByTestId('calendar-toggle-personal')).toBeTruthy();
+  });
+
+  it('hides quick toggle chips when the setting is off', () => {
+    useSettingsStore.setState({ calendarQuickTogglesEnabled: false });
+    const { queryByTestId } = renderTopBar([cal('work', 'Work'), cal('personal', 'Personal')]);
+    expect(queryByTestId('calendar-toggle-work')).toBeNull();
+  });
+
+  it('hides quick toggle chips with a single calendar even when the setting is on', () => {
+    const { queryByTestId } = renderTopBar([cal('work', 'Work')]);
+    expect(queryByTestId('calendar-toggle-work')).toBeNull();
   });
 });
