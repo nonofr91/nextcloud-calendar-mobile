@@ -41,6 +41,8 @@ export default function CalendarSettingsScreen() {
   const setMonthViewStyle = useSettingsStore((state) => state.setMonthViewStyle);
   const showCompletedTasks = useCalendarStore((s) => s.showCompletedTasks);
   const toggleShowCompletedTasks = useCalendarStore((s) => s.toggleShowCompletedTasks);
+  const quickTogglesEnabled = useSettingsStore((s) => s.calendarQuickTogglesEnabled);
+  const setQuickTogglesEnabled = useSettingsStore((s) => s.setCalendarQuickTogglesEnabled);
 
   const [pendingWeek, setPendingWeek] = useState(weekStartsOn);
   useEffect(() => { setPendingWeek(weekStartsOn); }, [weekStartsOn]);
@@ -127,6 +129,21 @@ export default function CalendarSettingsScreen() {
           disabled={hourRowHeight === DEFAULT_ZOOM}
           onPress={() => setHourRowHeight(DEFAULT_ZOOM)}
         />
+      </Stack>
+
+      <Stack card gap={12} padding={16} hAlign="stretch" style={cardOuter}>
+        <Typography variant="body1">{t('settings.quickToggles.title')}</Typography>
+        <Stack direction="horizontal" vAlign="center" gap={12}>
+          <Typography variant="body2" style={{ flex: 1 }}>
+            {t('settings.quickToggles.label')}
+          </Typography>
+          <Toggle
+            testID="settings-quick-toggles"
+            value={quickTogglesEnabled}
+            onValueChange={setQuickTogglesEnabled}
+            accessibilityLabel={t('settings.quickToggles.label')}
+          />
+        </Stack>
       </Stack>
 
       <Stack card gap={12} padding={16} hAlign="stretch" style={cardOuter}>
