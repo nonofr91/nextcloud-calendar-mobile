@@ -16,7 +16,7 @@ import {settleAll} from '@/utils/settle';
 import {getDatabaseInstance} from './DatabaseProvider';
 import Calendar from './models/Calendar';
 import Event from './models/Event';
-import {pendingKeys} from './pendingWrites';
+import {matchesPendingDeletion, pendingKeys} from './pendingWrites';
 import {safeWrite} from './utils/safeTransaction';
 
 export function eventKey(accountId: string, calendarId: string, uid: string): string {
@@ -25,6 +25,30 @@ export function eventKey(accountId: string, calendarId: string, uid: string): st
 
 function rowKey(r: Event): string {
     return eventKey(r.accountId, r.calendarId, r.uid);
+}
+
+function rowIsPending(r: Event, pending: Set<string>): boolean {
+    const key = rowKey(r);
+    return pending.has(key) || matchesPendingDeletion({
+        key,
+        accountId: r.accountId,
+        calendarId: r.calendarId,
+        uid: r.uid,
+        href: r.href,
+        occurrenceStart: r.recurrenceId ?? r.start,
+    });
+}
+
+function remoteEventIsPending(ev: CalendarEvent, pending: Set<string>): boolean {
+    const key = eventKey(ev.accountId, ev.calendarId, ev.uid);
+    return pending.has(key) || matchesPendingDeletion({
+        key,
+        accountId: ev.accountId,
+        calendarId: ev.calendarId,
+        uid: ev.uid,
+        href: ev.href,
+        occurrenceStart: (ev.recurrenceId ?? ev.dtstart).getTime(),
+    });
 }
 
 function batchLogged(db: { batch: (ops: never[]) => Promise<void> }, ops: never[], label: string): Promise<void> | undefined {
@@ -308,7 +332,7 @@ export async function syncEvents(
             const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
             if (seen.has(k)) continue;
             seen.add(k);
-            if (pending.has(k)) continue;
+            if (remoteEventIsPending(ev, pending)) continue;
             const found = byKey.get(k);
             if (!found) {
                 ops.push(prepareCreateEvent(events, ev));
@@ -323,7 +347,7 @@ export async function syncEvents(
             for (const [k, r] of byKey) {
                 if (seen.has(k)) continue;
                 if (!inWindow.has(r.id)) continue;
-                if (pending.has(k)) continue;
+                if (rowIsPending(r, pending)) continue;
                 if (syncedIds.has(r.calendarId) || !knownIds.has(r.calendarId)) {
                     ops.push(r.prepareMarkAsDeleted());
                 }
@@ -521,7 +545,11 @@ async function collectByHref(events: Collection<Event>, accountId: string, hrefs
 }
 
 
-export async function syncCalendarDelta(account: Account, calendar: CalendarMeta): Promise<void> {
+export async function syncCalendarDelta(
+    account: Account,
+    calendar: CalendarMeta,
+    options?: { forceFull?: boolean },
+): Promise<void> {
     const db = getDatabaseInstance();
     const events = db.get<Event>('events');
     const calendars = db.get<Calendar>('calendars');
@@ -535,7 +563,10 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             .fetch()
     )[0];
     const storedToken = row?.syncToken;
-    const forceFull = needsHorizonReset(row?.expandedCenter, now);
+    // forceFull explicite : ne dépend pas du token lu en base, donc reste
+    // correct même si une synchro incrémentale concurrente vient d'écrire un
+    // nouveau token (course recovery undo — voir useMutateEvent).
+    const forceFull = options?.forceFull === true || needsHorizonReset(row?.expandedCenter, now);
 
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
@@ -548,6 +579,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
     const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
+        // La fenêtre reste l'horizon standard même pour une recovery undo :
+        // l'élargir aux dates de rows lointaines consommerait le plafond
+        // d'expansion (1 000 occurrences/série, les plus anciennes d'abord)
+        // et les occurrences manquantes seraient alors tombstoned à tort par
+        // la réconciliation. Les rows hors horizon sont restaurées par la
+        // synchro de plage quand l'utilisateur navigue à leurs dates.
         const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
 
         const startMs = horizon.start.getTime();
@@ -564,7 +601,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             }
             const claimedKeys = new Set<string>();
             for (const r of existing) {
-                if (pending.has(rowKey(r))) continue;
+                if (rowIsPending(r, pending)) continue;
                 const k = rowKey(r);
                 const remote = remoteByKey.get(k);
                 if (!remote || claimedKeys.has(k)) {
@@ -580,7 +617,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             }
             for (const ev of fetched) {
                 const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
-                if (pending.has(k)) continue;
+                if (remoteEventIsPending(ev, pending)) continue;
                 if (!claimedKeys.has(k) && remoteByKey.get(k) === ev) {
                     ops.push(prepareCreateEvent(events, ev));
                 }
@@ -616,7 +653,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
 
         const claimedKeys = new Set<string>();
         for (const r of existing) {
-            if (pending.has(rowKey(r))) continue;
+            if (rowIsPending(r, pending)) continue;
             if (deletedSet.has(r.href)) {
                 ops.push(r.prepareMarkAsDeleted());
                 continue;
@@ -635,7 +672,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
 
         for (const ev of fetched) {
             const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
-            if (pending.has(k)) continue;
+            if (remoteEventIsPending(ev, pending)) continue;
             if (!claimedKeys.has(k) && remoteByKey.get(k) === ev) {
                 ops.push(prepareCreateEvent(events, ev));
             }

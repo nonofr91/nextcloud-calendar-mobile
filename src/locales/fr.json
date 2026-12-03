@@ -224,6 +224,8 @@
     "errorCreateFailed": "Échec de la création de l'événement",
     "errorUpdateFailed": "Échec de la mise à jour de l'événement",
     "errorDeleteFailed": "Échec de la suppression de l'événement",
+    "errorDeleteWillRetry": "Échec de la suppression de l'événement ; nouvelle tentative automatique",
+    "errorUndoFailed": "Échec de l’annulation de la suppression",
     "errorTalkRoomCleanup": "Échec de la suppression de la room Talk",
     "errorDuplicateFailed": "Échec de la duplication de l'événement",
     "alerts": "Alertes",

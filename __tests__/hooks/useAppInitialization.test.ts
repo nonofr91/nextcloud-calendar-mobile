@@ -18,6 +18,9 @@ jest.mock('@/database/sync', () => ({ syncCalendars: jest.fn(async () => []) }))
 jest.mock('@/services/nextcloud/nextcloud', () => ({ fetchCapabilities: jest.fn(async () => null) }));
 jest.mock('@/services/shared/network', () => ({ setupOnlineManager: () => () => undefined }));
 jest.mock('@/services/shared/certPins', () => ({ pushPinsToNative: jest.fn() }));
+jest.mock('@/features/event/utils/pendingDeletionReplay', () => ({
+  replayPendingDeletions: jest.fn(async () => ({ replayed: 0, remaining: 0, skipped: 0 })),
+}));
 jest.mock('@/storage', () => ({
   ...jest.requireActual('@/storage'),
   migrateFromAsyncStorage: jest.fn(async () => undefined),

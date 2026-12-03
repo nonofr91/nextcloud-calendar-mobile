@@ -224,6 +224,8 @@
     "errorCreateFailed": "Aanmaken van afspraak mislukt",
     "errorUpdateFailed": "Bijwerken van afspraak mislukt",
     "errorDeleteFailed": "Verwijderen van afspraak mislukt",
+    "errorDeleteWillRetry": "Verwijderen van afspraak mislukt; wordt automatisch opnieuw geprobeerd",
+    "errorUndoFailed": "Het verwijderen ongedaan maken is mislukt",
     "errorTalkRoomCleanup": "Verwijderen van Talk-kamer mislukt",
     "errorDuplicateFailed": "Dupliceren van afspraak mislukt",
     "alerts": "Herinneringen",

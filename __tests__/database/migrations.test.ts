@@ -5,7 +5,7 @@ describe('database migrations', () => {
   it('keeps the schema version aligned with the newest migration without gaps', () => {
     const sorted = migrations.sortedMigrations;
 
-    expect(mySchema.version).toBe(15);
+    expect(mySchema.version).toBe(16);
     expect(sorted[sorted.length - 1]?.toVersion).toBe(mySchema.version);
     for (let i = 1; i < sorted.length; i++) {
       expect(sorted[i].toVersion).toBe(sorted[i - 1].toVersion + 1);
@@ -26,5 +26,18 @@ describe('database migrations', () => {
 
     expect(events.columns.href.isIndexed).toBe(true);
     expect(events.columns.end.isIndexed).toBe(true);
+  });
+
+
+  it('creates the pending deletion journal in the fresh-install schema and v16 upgrade', () => {
+    const table = mySchema.tables.pending_deletions;
+    expect(table.columns.account_id.isIndexed).toBe(true);
+    expect(table.columns.href.isIndexed).toBe(true);
+    expect(table.columns.event_keys).toBeTruthy();
+    expect(table.columns.replay_after).toBeTruthy();
+    expect(table.columns.cutoff_date).toBeTruthy();
+
+    const v16 = migrations.sortedMigrations.find((migration) => migration.toVersion === 16);
+    expect(v16?.steps.some((step) => step.type === 'create_table' && step.schema.name === 'pending_deletions')).toBe(true);
   });
 });

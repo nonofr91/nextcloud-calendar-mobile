@@ -224,6 +224,8 @@
     "errorCreateFailed": "Ereignis konnte nicht erstellt werden",
     "errorUpdateFailed": "Ereignis konnte nicht aktualisiert werden",
     "errorDeleteFailed": "Ereignis konnte nicht gelöscht werden",
+    "errorDeleteWillRetry": "Ereignis konnte nicht gelöscht werden; erneuter Versuch erfolgt automatisch",
+    "errorUndoFailed": "Das Löschen konnte nicht rückgängig gemacht werden",
     "errorTalkRoomCleanup": "Talk-Raum konnte nicht gelöscht werden",
     "errorDuplicateFailed": "Ereignis konnte nicht dupliziert werden",
     "alerts": "Erinnerungen",

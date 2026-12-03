@@ -7,25 +7,30 @@ import { createTalkRoom, deleteTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
 import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride, withIcsSequence } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
-import { isValidTimeZone } from '@/utils/timezone';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useToast } from '@/ui/toast/ToastProvider';
+import { getAccounts } from '@/hooks/useAccounts';
 import i18n from '@/utils/i18n';
 import {
   eventExists,
   insertEvents,
   patchByUid,
   removeWhere,
+  removeWhereWithDeletionJournal,
   restoreSeries,
   snapshotByBase,
   seriesBaseUid,
   shiftSeriesDates,
 } from '@/database/eventWrites';
-import { releasePending } from '@/database/pendingWrites';
+import { cancelPendingDeletionAndInvalidateSync, deletePendingDeletion } from '@/database/pendingDeletions';
+import { hasPendingDeletion, releasePending, releasePendingDeletion, releasePendingDeletionOwnership } from '@/database/pendingWrites';
 import { enqueueForResource } from '@/services/shared/writeQueue';
-import { eventKey } from '@/database/sync';
+import { eventKey, syncCalendarDelta } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
+import { commitEventDeletion, PendingDeletionSupersededError, putEventSupersedingDeletion } from '@/features/event/utils/deletionCommit';
+import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
+import { resolveTimezone } from '@/features/event/utils/timezone';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
 
 const TALK_URL_PATTERN = /\/call\//;
@@ -73,12 +78,6 @@ export function useAction<V, R = void>(run: (value: V) => Promise<R>): {
   );
   const mutate = useCallback((value: V) => { void mutateAsync(value); }, [mutateAsync]);
   return { mutate, mutateAsync, isPending };
-}
-
-function resolveTimezone(account: Account): string {
-  if (account.timezone && isValidTimeZone(account.timezone)) return account.timezone;
-  const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return isValidTimeZone(deviceTz) ? deviceTz : 'UTC';
 }
 
 function resolveCalendar(calendars: CalendarMeta[], calendarId: string): CalendarMeta | undefined {
@@ -232,7 +231,7 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
         const resolved = await resolveLocationAndDescription(account, input);
         const timezone = resolveTimezone(account);
         const ics = buildIcsForInput(uid, input, resolved.location, resolved.description, timezone, 0, input.extraLines);
-        await putEvent(account, calendar, uid, ics);
+        await putEventSupersedingDeletion(account, calendar, uid, ics);
 
         const real = input.rrule
           ? expandOccurrences(uid, input, calendar, account, resolved)
@@ -509,6 +508,7 @@ export function useDeleteEvent(account: Account) {
   return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }, boolean>(
     useCallback(async ({ event, scope = 'all' }) => {
       const base = seriesBaseUid(event.uid);
+      const occurrenceStart = occurrenceSlot(event).getTime();
       // Matrice de garde par scope — le design supporte les suppressions
       // concurrentes d'occurrences DISTINCTES d'une même série (les commits
       // relisent le master frais via enqueueForResource) : seules sont bloquées
@@ -520,7 +520,7 @@ export function useDeleteEvent(account: Account) {
       const seriesWide = scope !== 'this';
       const guardKey = seriesWide
         ? `${seriesPrefix}|*`
-        : `${seriesPrefix}|${occurrenceSlot(event).getTime()}`;
+        : `${seriesPrefix}|${occurrenceStart}`;
       let conflict = deletionsInFlight.has(guardKey);
       if (!conflict) {
         // Préfixe délimité : sans le séparateur, la série « team-review »
@@ -553,19 +553,31 @@ export function useDeleteEvent(account: Account) {
       // undo/commit enchaînés sur `removal` s'exécutent forcément après la
       // suppression, dans l'ordre correct ; si l'écriture échoue rien n'a été
       // supprimé et insertEvents devient un no-op (dedup par clé).
+      const journalDraft = {
+        accountId: account.id,
+        calendarId: event.calendarId,
+        href: event.href,
+        baseUid: base,
+        scope,
+        occurrenceStart: scope === 'all' ? undefined : occurrenceStart,
+        cutoffDate: event.allDay && scope === 'thisAndFollowing'
+          ? dayjs(occurrenceSlot(event)).format('YYYY-MM-DD')
+          : undefined,
+        isRecurring: !!event.isRecurring,
+      };
       let removalFailed = false;
       const removal = (() => {
-        let write: Promise<CalendarEvent[]>;
+        let write: ReturnType<typeof removeWhereWithDeletionJournal>;
         if (!event.isRecurring || scope === 'all') {
-          write = removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
+          write = removeWhereWithDeletionJournal(account.id, (e) => seriesBaseUid(e.uid) === base, journalDraft);
         } else if (scope === 'thisAndFollowing') {
-          const from = occurrenceSlot(event).getTime();
-          write = removeWhere(
+          write = removeWhereWithDeletionJournal(
             account.id,
-            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= occurrenceStart,
+            journalDraft,
           );
         } else {
-          write = removeWhere(account.id, (e) => e.uid === event.uid);
+          write = removeWhereWithDeletionJournal(account.id, (e) => e.uid === event.uid, journalDraft);
         }
         // La garde ne couvre que la fenêtre où la row est encore visible et
         // re-ouvrable — une fois l'écriture atterrie, l'événement disparaît de
@@ -573,7 +585,7 @@ export function useDeleteEvent(account: Account) {
         // restante n'a plus besoin de protection.
         const releaseGuard = () => { deletionsInFlight.delete(guardKey); };
         return write.then(
-          (rows) => { releaseGuard(); return rows; },
+          (result) => { releaseGuard(); return result; },
           (error) => {
             releaseGuard();
             removalFailed = true;
@@ -582,51 +594,124 @@ export function useDeleteEvent(account: Account) {
               type: 'error',
               message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
             });
-            return [] as CalendarEvent[];
+            return { removed: [] as CalendarEvent[], journalId: undefined };
           },
         );
       })();
 
+      const scheduleReplay = () => schedulePendingDeletionReplay(() => {
+        const fresh = getAccounts();
+        return fresh.length > 0 ? fresh : [account];
+      });
+
       const undo = async () => {
-        const removed = await removal;
-        await insertEvents(removed, { trackPending: false });
+        const { removed, journalId } = await removal;
+        // Un réimport réussi sur la même ressource supersedes l'intention de
+        // suppression. Le vieux toast peut rester visible quelques secondes :
+        // son undo ne doit alors pas réécraser la copie réimportée.
+        if (journalId && !hasPendingDeletion(journalId)) return;
+        try {
+          await insertEvents(removed, { trackPending: false, clearDeletionJournalId: journalId });
+        } catch (error) {
+          // Undo est une annulation : elle ne doit jamais devenir une
+          // suppression serveur différée. Le serveur n'a pas encore été
+          // modifié ; purger le journal annule durablement l'intention. Si
+          // cette purge échoue aussi, l'ownership live reste en place et
+          // bloque tout replay dans ce processus.
+          let cancellationPersisted = false;
+          let recoveryCalendar: CalendarMeta | undefined;
+          if (journalId) {
+            try {
+              const cancellation = await cancelPendingDeletionAndInvalidateSync(journalId);
+              cancellationPersisted = cancellation !== undefined;
+              recoveryCalendar = cancellation?.calendar;
+            } catch (cleanupError) {
+              console.warn('[useDeleteEvent] undo cancellation cleanup failed:', String(cleanupError));
+            }
+          }
+          if (journalId && cancellationPersisted) {
+            releasePendingDeletion(journalId);
+            releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
+            if (recoveryCalendar) {
+              void syncCalendarDelta(account, recoveryCalendar, { forceFull: true }).catch((syncError) => {
+                console.warn('[useDeleteEvent] undo recovery sync failed:', String(syncError));
+              });
+            }
+          }
+          showToast({
+            type: 'error',
+            message: `${i18n.t('event.errorUndoFailed')} — ${describeMutationError(error)}`,
+          });
+          console.warn('[useDeleteEvent] undo restore failed:', String(error));
+          return;
+        }
+        if (journalId) releasePendingDeletion(journalId);
         releasePending(removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid)));
       };
 
       const commit = async () => {
-        const removed = await removal;
+        const { removed, journalId } = await removal;
         // Échec de l'écriture locale : rien n'a été supprimé ni capturé — le
         // commit est abandonné, sinon le toast erreur (qui remplace le toast
         // d'undo et déclenche ce dismiss 'replaced') supprimerait l'événement
         // côté serveur malgré le message d'échec, sans possibilité d'undo.
         if (removalFailed) return;
         const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+        let keepPendingForRetry = false;
+        let superseded = false;
         try {
-          // Sérialisé par ressource : deux suppressions d'occurrences de la
-          // même série en fenêtre d'undo simultanée relisent chacune la série
-          // fraîche plutôt que d'écraser l'exdate de l'autre.
-          await enqueueForResource(`${account.id}|${event.href}`, async () => {
-            if (!event.isRecurring || scope === 'all') {
-              await deleteEvent(account, event.href);
-            } else {
-              const timezone = resolveTimezone(account);
-              const masterIcs = await fetchEventIcs(account, event.href);
-              if (scope === 'this') {
-                await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
-              } else if (scope === 'thisAndFollowing') {
-                const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-                await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
-              }
+          try {
+            await commitEventDeletion(account, {
+              href: event.href,
+              scope,
+              occurrenceStart: journalDraft.occurrenceStart,
+              cutoffDate: journalDraft.cutoffDate,
+              isRecurring: !!event.isRecurring,
+              pendingDeletionId: journalId,
+            });
+          } catch (error) {
+            if (error instanceof PendingDeletionSupersededError) {
+              superseded = true;
+              return;
             }
-          });
-        } catch (error) {
-          await insertEvents(removed, { trackPending: false });
-          showToast({
-            type: 'error',
-            message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
-          });
+            // Après expiration de la fenêtre undo, la suppression est une
+            // intention durable : ne jamais restaurer ni purger le journal sur
+            // un simple échec réseau/serveur. La row reste éligible au replay
+            // après restart ; le scheduler couvre le cas où l'app reste ouverte.
+            if (journalId) {
+              keepPendingForRetry = true;
+              releasePendingDeletionOwnership(journalId);
+              scheduleReplay();
+              showToast({
+                type: 'error',
+                message: `${i18n.t('event.errorDeleteWillRetry')} — ${describeMutationError(error)}`,
+              });
+              return;
+            }
+            // Filet de sécurité pour une suppression locale sans journal
+            // persistant : seul ce cas peut être restauré, car rien ne
+            // garantirait sinon que l'intention survive à un redémarrage.
+            await insertEvents(removed, { trackPending: false });
+            showToast({
+              type: 'error',
+              message: `${i18n.t('event.errorDeleteFailed')} — ${describeMutationError(error)}`,
+            });
+            return;
+          }
+
+          if (journalId) {
+            try {
+              await deletePendingDeletion(journalId);
+            } catch (error) {
+              console.warn('[useDeleteEvent] deletion journal cleanup failed:', String(error));
+            }
+            releasePendingDeletion(journalId);
+          }
         } finally {
-          releasePending(marked);
+          // Un commit live réussi ou restauré libère le refcount historique.
+          // Un échec avec journal conservé doit au contraire le garder : le
+          // replay réussi fera le release symétrique avec la purge du journal.
+          if (!keepPendingForRetry && !superseded) releasePending(marked);
         }
       };
 

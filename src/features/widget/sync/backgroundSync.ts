@@ -2,6 +2,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
 import { syncCalendars, syncVisibleRange } from '@/database/sync';
+import { hydratePendingDeletionGuards } from '@/features/event/utils/pendingDeletionReplay';
 import { scheduleEventAlerts } from '@/features/notifications/scheduleAlerts';
 import { getActiveAccountId, loadAccounts } from '@/services/nextcloud/auth';
 import { pushPinsToNative } from '@/services/shared/certPins';
@@ -26,6 +27,8 @@ export async function runBackgroundWidgetSync(now: Date = new Date()): Promise<v
 
   const account = (await loadAccounts()).find((a) => a.id === accountId);
   if (!account) return;
+
+  await hydratePendingDeletionGuards();
 
   // Headless context: the global i18n still sits at the device default.
   i18n.changeLanguage(useSettingsStore.getState().language);
