@@ -93,6 +93,42 @@ D = dans le socle `dev` (correctif upstreamisable) · F = fork-only · C = infra
 | 21 | **E4-4 diff fantôme sérialisation attendees** | Sérialisation canonique (clés triées) si churn observé — à instrumenter d'abord. | S | D — différé |
 | 22 | **madge cycle searchModel↔searchSyntax** | Extraire les types partagés. | XS | D — opportuniste |
 
+
+## Passe 2 (décembre 2026) — axes non couverts par la passe 1
+
+Méthodologie et base : `audit/PASS2-BASE.md` (worktree d'intégration des 16
+PRs audit, 1651/1651 tests). Findings détaillés :
+`audit/findings/P2-cycle-vie-donnees.md`, `P2-concurrence-races.md`,
+`P2-correctness-calendrier.md`, `P2-auth-lifecycle.md`,
+`P2-axes-secondaires.md`. Chaque finding confirmé est reproduit ou prouvé
+par lecture du mécanisme ; les cross-checks #449/#451/#456 sont faits.
+
+| # | Finding | Action | Effort | Cible |
+|---|---------|--------|--------|-------|
+| 23 | **F1 🟥 accumulation zombies `_status='deleted'`** — `prepareMarkAsDeleted` sans protocole sync = rows jamais purgées, croissance non bornée (amplifiée par chaque full-sync de reset d'horizon) | Remplacer par suppression permanente dans les chemins non-sync (10 sites) ou purge périodique en startup | S | D — upstreamable direct |
+| 24 | **F6 🟥 race lost-update** — PUT inconditionnel sans If-Match + read-modify-write non sérialisé : éditions rapprochées s'écrasent silencieusement | Sérialiser les mutations par ressource (pattern `enqueueForResource` de #456 généralisé) + If-Match sur etag pour transformer la perte en échec visible | M | D — attention interaction #456 (le pattern y vit déjà : réutiliser, pas dupliquer) |
+| 25 | **F14 🟨 perte d'auth silencieuse** — 401/403 persistants avalés, l'utilisateur voit des données figées sans signal ; la détection existe mais vit seulement dans settings | Détecter les échecs auth en sync, marquer le compte, bandeau/badge vers reconnexion | S-M | D — upstreamable direct |
+| 26 | **F2+F16 🟨 cascade deleteAccount incomplète** — cache feeds subscription, snapshots widget, notifications planifiées, avatars contacts persistent après suppression | Purge fichiers cache feeds du compte, invalidation snapshots widget, cancel+reschedule alertes, scan préfixe avatars | S | D — upstreamable direct |
+| 27 | **F7 🟨 durabilité creates/edits au kill en vol** — write optimiste non confirmé = perte silencieuse à la prochaine sync | Étendre le journaling/outbox de #456 aux creates/edits — **dépend de la décision mainteneurs sur #456** ; sinon marqueur dirty persistant | M-L | D — partiellement bloqué |
+| 28 | **F18 🟨 QR auto-connect sans confirmation** — scan d'un QR hostile connecte immédiatement à un serveur arbitraire | Écran de confirmation affichant le serveur avant connexion | XS-S | D — upstreamable direct, cohérent item 7 |
+| 29 | **F10 🟨 override-only invisible** — objet ICS sans master n'émet rien, occurrence perdue silencieusement | Émettre les overrides orphelins d'objet comme événements autonomes | S | D — upstreamable direct |
+| 30 | **F11 🟨 all-day ancré fuseau device** — décalage d'un jour en voyage ouest ; figé en ms, jamais corrigé | Ancrage date civile (stockage ou rendu) — chantier à spécifier (multi-jours, migration de représentation) | M-L | D — à cadrer avant implémentation |
+| 31 | **F12 🟨 collision délimiteur `_occ_'** — uid importé contenant `_occ_` rattaché à tort à une série | Délimiteur namespacé ou colonne `series_id` dédiée (migration schema) | M | D |
+| 32 | **F8 🟨 lane displacement menteur** — job déplacé résolu comme succès sans exécution | Chaîner le job déplacé sur la complétion du remplaçant | XS-S | D — upstreamable direct |
+| 33 | **F15 🟨 sync background/alertes scopées au compte actif** — limitation invisible pour multi-comptes | Décision produit : itérer tous les comptes ou documenter | M (ou INFO) | D — discussion mainteneurs d'abord (comportement visible) |
+| 34 | **F19 🟨 collision schema v16 ×3 PRs** — #449/#456/#468 bumpent toutes vers v16 | Signaler aux mainteneurs dans les threads : renumérotation requise au 2e/3e merge | INFO | C — commentaire quand l'une merge |
+
+### Séquencement passe 2 proposé
+
+1. **Upstreamables directs, indépendants** : 23, 26, 28, 29, 32 — petites PRs
+   focalisées, discipline passe 1 (test rouge-avant, miroir scan).
+2. **Prioritaire mais à conception soigneuse** : 24 (lost-update — réutiliser
+   `enqueueForResource` si #456 merge, sinon introduire le même pattern
+   minimal en évitant la collision de nommage/chemins), 25 (surfacing auth).
+3. **Dépendants de décisions** : 27 (attendre sort de #456), 33 (discussion
+   produit), 30 (cadrage représentation — le plus gros chantier de la passe).
+4. **Signalment** : 34 dès qu'une des trois PRs schema merge upstream.
+
 ## INFO — constats positifs (à ne pas casser)
 
 - Gestion credentials SecureStore + login QR one-time-token — modèle correct.
