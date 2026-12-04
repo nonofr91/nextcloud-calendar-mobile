@@ -40,6 +40,11 @@ D = dans le socle `dev` (correctif upstreamisable) · F = fork-only · C = infra
 > - Item 13 (backup Google de la DB) → [Discussion #476](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/discussions/476) — exclusion des backups vs documentation privacy
 > - Item 18 (ESLint) → [Discussion #477](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/discussions/477) — config minimale react-hooks + no-floating-promises
 >
+> **Issues d'implémentation associées (2026-12-04)** — analyse technique + plan de dev pour chaque option, liées en croisé avec les discussions ; exécution possible dès la décision mainteneur :
+> - Item 10 → [Issue #478](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/issues/478) — A: projection SQL (M) / B: borne d'horizon (XS-S) / C: B puis A — recommandation C ou A seul
+> - Item 13 → [Issue #479](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/issues/479) — A: exclure la DB des backups (XS, recommandé — le serveur est la source de vérité) / B: documenter en privacy
+> - Item 18 → [Issue #480](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/issues/480) — A: config minimale warnings-only (S) / B: + ratchet CI (S-M, recommandé — convergence garantie)
+>
 >
 > **Itérations Devin Review (2026-12-04, 2e passe)** — tous les findings traités :
 > - #68 : VTODO requis quand seul REPORT **ou support affirmatif** ; régression `unknown≠true` corrigée dans toute la chaîne (parsing/persistance/comparaison) — serveurs legacy sans comp-set protégés ; détection Deck ancrée ✅
