@@ -1,4 +1,5 @@
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
+import { parseMultistatus, okProps, textProp, hrefProp, escapeXml } from './davXml';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
@@ -25,44 +26,8 @@ function extractSlug(url: string): string {
   }
 }
 
-const NAMED_XML_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-};
-
-export function decodeXmlEntities(input: string): string {
-  if (!input.includes('&')) return input;
-  return input.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
-    if (entity[0] === '#') {
-      const code =
-        entity[1] === 'x' || entity[1] === 'X'
-          ? parseInt(entity.slice(2), 16)
-          : parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : match;
-    }
-    return NAMED_XML_ENTITIES[entity] ?? match;
-  });
-}
-
-function extractPropHref(xml: string, localName: string): string | undefined {
-  const prop = new RegExp(
-    `<[A-Za-z0-9_.-]*:?${localName}(?:\\s[^>]*)?>([\\s\\S]*?)</[A-Za-z0-9_.-]*:?${localName}\\s*>`,
-    'i',
-  ).exec(xml)?.[1];
-  const href = prop && /<[A-Za-z0-9_.-]*:?href(?:\s[^>]*)?>([\s\S]*?)</i.exec(prop)?.[1];
-  return href ? decodeXmlEntities(href).trim() : undefined;
-}
-
-function splitResponses(xml: string): string[] {
-  const chunks: string[] = [];
-  const re = /<d:response[^>]*>([\s\S]*?)<\/d:response>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) chunks.push(m[0]);
-  return chunks;
-}
+// decodeXmlEntities moved to ./davXml — re-exported for backwards compatibility.
+export { decodeXmlEntities } from './davXml';
 
 async function davFetch(
   url: string,
@@ -92,7 +57,7 @@ export async function validateCredentials(params: {
   });
   if (res.status !== 207 && !res.ok) throw httpErrorFrom(res, 'validateCredentials');
 
-  const principalPath = extractPropHref(await res.text(), 'current-user-principal');
+  const principalPath = firstHrefProp(await res.text(), 'current-user-principal');
 
   if (!principalPath) {
     const principalUrl = `${params.baseUrl}/remote.php/dav/principals/users/${encodeURIComponent(params.username)}/`;
@@ -113,7 +78,7 @@ export async function validateCredentials(params: {
     return { davUserId: extractSlug(principalPath) || params.username };
   }
 
-  const homePath = extractPropHref(await homeRes.text(), 'calendar-home-set');
+  const homePath = firstHrefProp(await homeRes.text(), 'calendar-home-set');
   return { davUserId: extractSlug(homePath ?? principalPath) || params.username };
 }
 
@@ -131,7 +96,7 @@ export async function syncCollection(
 ): Promise<SyncCollectionResult> {
   const body = `<?xml version="1.0"?>
 <d:sync-collection xmlns:d="DAV:">
-  <d:sync-token>${token ?? ''}</d:sync-token>
+  <d:sync-token>${escapeXml(token ?? '')}</d:sync-token>
   <d:sync-level>1</d:sync-level>
   <d:prop><d:getetag/></d:prop>
 </d:sync-collection>`;
@@ -148,20 +113,26 @@ export async function syncCollection(
   if (res.status !== 207) throw new Error(`syncCollection HTTP ${res.status}`);
 
   const xml = await res.text();
+  const ms = parseMultistatus(xml);
   const changed: string[] = [];
   const deleted: string[] = [];
 
-  for (const chunk of splitResponses(xml)) {
-    const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    if (!hrefMatch) continue;
-    const abs = absUrl(account, hrefMatch[1]);
-    if (/<d:status>[^<]*\b404\b/.test(chunk)) deleted.push(abs);
+  for (const response of ms.responses) {
+    const href = response.hrefs[0];
+    if (!href) continue;
+    const abs = absUrl(account, href);
+    // RFC 6578: deleted entries carry a response-level 404. Be conservative
+    // about deleting: a changed entry may legitimately carry propstat-level
+    // 404s for unsupported properties, so a propstat-level deletion only
+    // counts when *every* propstat is 404 (non-conformant servers that put
+    // the deletion status inside propstats).
+    const allPropstats404 =
+      response.propstats.length > 0 && response.propstats.every((ps) => ps.status === 404);
+    if (response.status === 404 || allPropstats404) deleted.push(abs);
     else changed.push(abs);
   }
 
-  const tokenMatch = xml.match(/<d:sync-token>([^<]*)<\/d:sync-token>/);
-  const newToken = tokenMatch?.[1]?.trim() || undefined;
-  return { changed, deleted, newToken, reset: false };
+  return { changed, deleted, newToken: ms.syncToken, reset: false };
 }
 
 export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> {
@@ -193,55 +164,82 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
   });
   if (res.status !== 207) throw new Error(`fetchCalendars HTTP ${res.status}`);
   const xml = await res.text();
+  const ms = parseMultistatus(xml);
 
   const calendars: CalendarMeta[] = [];
-  for (const chunk of splitResponses(xml)) {
-    const isCalendar = chunk.includes(':calendar/>') || chunk.includes('calendar/></d:resourcetype>');
-    const isSubscribed = chunk.includes(':subscribed-calendar/>') || chunk.includes('subscribed');
+  for (const response of ms.responses) {
+    const props = okProps(response);
+    const resourcetype = props.resourcetype;
+    const rtKeys =
+      resourcetype !== null && typeof resourcetype === 'object'
+        ? Object.keys(resourcetype).filter((k) => !k.startsWith('@_'))
+        : [];
+    const isCalendar = rtKeys.includes('calendar');
+    const isSubscribed = rtKeys.some((k) => k.includes('subscribed'));
     if (!isCalendar && !isSubscribed) continue;
 
-    if (chunk.includes('deleted-calendar') || chunk.includes('trash')) continue;
+    // Structurally scoped: a calendar merely *named* "trash" or "subscribed"
+    // must survive — only resourcetype markers exclude it.
+    if (rtKeys.includes('deleted-calendar') || rtKeys.some((k) => k.includes('trash'))) continue;
 
-    const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    if (!hrefMatch) continue;
-    const path = hrefMatch[1];
+    const path = response.hrefs[0];
+    if (!path) continue;
     const calFullUrl = absUrl(account, path);
     const slug = extractSlug(path);
 
-    const displayNameMatch = chunk.match(/<d:displayname>([^<]*)<\/d:displayname>/);
-    const displayName = decodeXmlEntities(displayNameMatch?.[1] ?? '').trim() || slug;
+    const displayName = textProp(props, 'displayname') ?? slug;
 
-    const colorMatch = chunk.match(/<\w+:calendar-color[^>]*>([^<]+)<\/\w+:calendar-color>/);
-    const rawColor = colorMatch?.[1]?.trim() || '';
+    const rawColor = textProp(props, 'calendar-color') ?? '';
     const color = rawColor.startsWith('#') ? rawColor.slice(0, 7) : '#1976d2';
 
-    const orderMatch = chunk.match(/<\w+:calendar-order[^>]*>([^<]*)<\/\w+:calendar-order>/);
-    const order = Number(orderMatch?.[1]) || 0;
+    const order = Number(textProp(props, 'calendar-order')) || 0;
 
-    const ownerMatch = chunk.match(/<\w+:owner-principal[^>]*>\s*(?:<d:href>)?([^<]+)/);
-    const isShared = !!ownerMatch && extractSlug(ownerMatch[1].trim()) !== account.davUserId;
+    const ownerHref = hrefProp(props, 'owner-principal');
+    const isShared = !!ownerHref && extractSlug(ownerHref) !== account.davUserId;
 
-    const ctagMatch = chunk.match(/<cs:getctag>([^<]*)<\/cs:getctag>/);
-    const ctag = ctagMatch?.[1]?.trim() || '';
+    const ctag = textProp(props, 'getctag') ?? '';
 
-    const sourceMatch = chunk.match(/<cs:source[^>]*>[\s\S]*?<d:href>([^<]+)<\/d:href>[\s\S]*?<\/cs:source>/);
-    const sourceUrl = sourceMatch ? decodeXmlEntities(sourceMatch[1]).trim() : undefined;
+    const sourceUrl = hrefProp(props, 'source');
 
-    const hasPrivilegeSet = chunk.includes('current-user-privilege-set');
-    const hasAll = /<d:all[\s/>]/.test(chunk);
-    const hasWrite = /<d:write[\s/>]/.test(chunk);
-    const hasBind = /<d:bind[\s/>]/.test(chunk);
-    const isReadOnly = hasPrivilegeSet && !hasAll && !hasWrite && !hasBind;
+    const privilegeSet = props['current-user-privilege-set'];
+    const privilegeList =
+      privilegeSet !== null && typeof privilegeSet === 'object'
+        ? (privilegeSet as Record<string, unknown>).privilege
+        : undefined;
+    const grantKeys = new Set<string>();
+    if (Array.isArray(privilegeList)) {
+      for (const grant of privilegeList) {
+        if (grant !== null && typeof grant === 'object') {
+          for (const key of Object.keys(grant)) grantKeys.add(key);
+        }
+      }
+    }
+    const isReadOnly =
+      privilegeSet !== undefined &&
+      !grantKeys.has('all') &&
+      !grantKeys.has('write') &&
+      !grantKeys.has('bind');
 
-    const compSetMatch = chunk.match(
-      /<\w+:supported-calendar-component-set[^>]*>([\s\S]*?)<\/\w+:supported-calendar-component-set>/,
-    );
+    const compSet = props['supported-calendar-component-set'];
+    const compList =
+      compSet !== null && typeof compSet === 'object'
+        ? (compSet as Record<string, unknown>).comp
+        : undefined;
+    const compNames = Array.isArray(compList)
+      ? compList
+          .map((c) =>
+            c !== null && typeof c === 'object'
+              ? String((c as Record<string, unknown>)['@_name'] ?? '')
+              : '',
+          )
+          .filter(Boolean)
+      : undefined;
 
     const isDeckBoard = /app-generated--deck/i.test(path);
     const supportsEvents = isDeckBoard
       ? false
-      : compSetMatch
-        ? /name="VEVENT"/i.test(compSetMatch[1])
+      : compNames
+        ? compNames.some((n) => n.toUpperCase() === 'VEVENT')
         : true;
 
     calendars.push({
@@ -264,6 +262,15 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
 }
 
 export const BIRTHDAY_CALENDAR_SLUG = 'contact_birthdays';
+
+function firstHrefProp(xml: string, localName: string): string | undefined {
+  const ms = parseMultistatus(xml);
+  for (const response of ms.responses) {
+    const href = hrefProp(okProps(response), localName);
+    if (href) return href;
+  }
+  return undefined;
+}
 
 function caldavStamp(d: Date): string {
   return `${d.toISOString().replace(/[-:]/g, '').split('.')[0]}Z`;
@@ -307,14 +314,15 @@ async function reportCalendarObjects(
     return [];
   }
   const xml = await res.text();
+  const ms = parseMultistatus(xml);
 
   const items: { ics: string; href: string }[] = [];
-  for (const chunk of splitResponses(xml)) {
-    const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    const dataMatch = chunk.match(/<[\w]+:calendar-data[^>]*>([\s\S]*?)<\/[\w]+:calendar-data>/);
-    if (dataMatch?.[1] && hrefMatch?.[1]) {
-      const href = absUrl(account, hrefMatch[1]);
-      items.push({ ics: decodeXmlEntities(dataMatch[1].trim()), href });
+  for (const response of ms.responses) {
+    const href = response.hrefs[0];
+    if (!href) continue;
+    const data = textProp(okProps(response), 'calendar-data');
+    if (data) {
+      items.push({ ics: data, href: absUrl(account, href) });
     }
   }
 
@@ -524,7 +532,7 @@ export async function fetchEventsByHrefs(
   const out: CalendarEvent[] = [];
 
   const fetchBatch = async (batch: string[]): Promise<CalendarEvent[]> => {
-    const hrefEls = batch.map((h) => `<d:href>${toPath(h)}</d:href>`).join('');
+    const hrefEls = batch.map((h) => `<d:href>${escapeXml(toPath(h))}</d:href>`).join('');
     const body = `<?xml version="1.0"?>
 <c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop><d:getetag/><c:calendar-data/></d:prop>
@@ -538,14 +546,17 @@ export async function fetchEventsByHrefs(
     });
     if (res.status !== 207) throw new Error(`fetchEventsByHrefs HTTP ${res.status}`);
     const xml = await res.text();
+    const ms = parseMultistatus(xml);
 
     const items: { ics: string; href: string }[] = [];
-    for (const chunk of splitResponses(xml)) {
-      const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-      if (hrefMatch?.[1]) returnedHrefs.add(absUrl(account, hrefMatch[1]));
-      const dataMatch = chunk.match(/<cal:calendar-data[^>]*>([\s\S]*?)<\/cal:calendar-data>/);
-      if (dataMatch?.[1] && hrefMatch?.[1]) {
-        items.push({ ics: decodeXmlEntities(dataMatch[1].trim()), href: absUrl(account, hrefMatch[1]) });
+    for (const response of ms.responses) {
+      const href = response.hrefs[0];
+      if (!href) continue;
+      const abs = absUrl(account, href);
+      returnedHrefs.add(abs);
+      const data = textProp(okProps(response), 'calendar-data');
+      if (data) {
+        items.push({ ics: data, href: abs });
       }
     }
 

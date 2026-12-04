@@ -136,6 +136,52 @@ describe('syncCollection', () => {
     const res = await syncCollection(account, cal, 'stale');
     expect(res.reset).toBe(true);
   });
+
+  it('parses responses with renamed namespace prefixes', async () => {
+    const xml = `<x:multistatus xmlns:x="DAV:">
+  <x:response>
+    <x:href>/remote.php/dav/calendars/john/work/a.ics</x:href>
+    <x:propstat><x:status>HTTP/1.1 200 OK</x:status></x:propstat>
+  </x:response>
+  <x:response>
+    <x:href>/remote.php/dav/calendars/john/work/gone.ics</x:href>
+    <x:status>HTTP/1.1 404 Not Found</x:status>
+  </x:response>
+  <x:sync-token>http://sabre.io/ns/sync/43</x:sync-token>
+</x:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const res = await syncCollection(account, cal, 't0');
+    expect(res.changed).toEqual(['https://cloud.example.com/remote.php/dav/calendars/john/work/a.ics']);
+    expect(res.deleted).toEqual(['https://cloud.example.com/remote.php/dav/calendars/john/work/gone.ics']);
+    expect(res.newToken).toBe('http://sabre.io/ns/sync/43');
+  });
+
+  it('xml-escapes the sync-token when it contains an ampersand', async () => {
+    mockFetch.mockResolvedValue({
+      status: 207,
+      text: async () => `<d:multistatus xmlns:d="DAV:"><d:sync-token>t1</d:sync-token></d:multistatus>`,
+    });
+    await syncCollection(account, cal, 'http://sync/tok?a=1&b=2');
+    const body = mockFetch.mock.calls[0][1].body as string;
+    expect(body).toContain('a=1&amp;b=2');
+    expect(body).not.toContain('a=1&b=2');
+  });
+
+  it('parses a default-namespace multistatus with no prefix at all', async () => {
+    const xml = `<multistatus xmlns="DAV:">
+  <response>
+    <href>/remote.php/dav/calendars/john/work/b.ics</href>
+    <propstat><status>HTTP/1.1 200 OK</status></propstat>
+  </response>
+  <sync-token>tok-9</sync-token>
+</multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const res = await syncCollection(account, cal, 't0');
+    expect(res.changed).toEqual(['https://cloud.example.com/remote.php/dav/calendars/john/work/b.ics']);
+    expect(res.newToken).toBe('tok-9');
+  });
 });
 
 describe('fetchEvents', () => {
@@ -258,6 +304,77 @@ describe('fetchEventsByHrefs', () => {
     expect(mockFetch).not.toHaveBeenCalled();
     expect(events).toEqual([]);
     expect(returnedHrefs.size).toBe(0);
+  });
+
+  it('extracts calendar-data whatever prefix the server uses', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/x.ics</d:href><d:propstat><d:prop><c:calendar-data>${icsFor('x')}</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/x.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['x']);
+  });
+
+  it('extracts CDATA-wrapped calendar-data', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/cd.ics</d:href><d:propstat><d:prop><cal:calendar-data><![CDATA[${icsFor('cd')}]]></cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/cd.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['cd']);
+  });
+
+  it('extracts calendar-data even when the element carries attributes', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/attr.ics</d:href><d:propstat><d:prop><cal:calendar-data content-type="text/calendar" version="2.0">${icsFor('attr')}</cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/attr.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['attr']);
+  });
+
+  it('does not entity-decode literal text inside CDATA calendar-data', async () => {
+    // In CDATA, `&amp;` is literal text — the ICS parser must receive it verbatim.
+    const cdataIcs = icsFor('lit').replace('SUMMARY:lit', 'SUMMARY:A&amp;B');
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/lit.ics</d:href><d:propstat><d:prop><cal:calendar-data><![CDATA[${cdataIcs}]]></cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/lit.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.summary)).toEqual(['A&amp;B']);
+  });
+
+  it('xml-escapes hrefs with ampersands when building the multiget body', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/tom&jerry/x.ics'], range.s, range.e,
+    );
+
+    const body = mockFetch.mock.calls[0][1].body as string;
+    expect(body).toContain('tom&amp;jerry');
+    expect(body).not.toContain('tom&jerry');
+  });
+
+  it('decodes entities inside calendar-data exactly once', async () => {
+    const escIcs = icsFor('ent').replace('SUMMARY:ent', 'SUMMARY:A &amp;amp; B');
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/ent.ics</d:href><d:propstat><d:prop><cal:calendar-data>${escIcs}</cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/ent.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.summary)).toEqual(['A &amp; B']);
   });
 });
 
@@ -496,6 +613,95 @@ describe('fetchCalendars', () => {
 
     expect(cal.isReadOnly).toBe(false);
   });
+
+  it('parses the calendar list when every prefix is renamed', async () => {
+    const xml = `<?xml version="1.0"?>
+<x:multistatus xmlns:x="DAV:" xmlns:z="http://calendarserver.org/ns/" xmlns:y="urn:ietf:params:xml:ns:caldav" xmlns:w="http://apple.com/ns/ical/">
+  <x:response>
+    <x:href>/remote.php/dav/calendars/john/renamed/</x:href>
+    <x:propstat>
+      <x:prop>
+        <x:resourcetype><x:collection/><y:calendar/></x:resourcetype>
+        <x:displayname>Renamed</x:displayname>
+        <z:getctag>99</z:getctag>
+        <w:calendar-order>2</w:calendar-order>
+        <y:supported-calendar-component-set><y:comp name="VEVENT"/></y:supported-calendar-component-set>
+      </x:prop>
+      <x:status>HTTP/1.1 200 OK</x:status>
+    </x:propstat>
+  </x:response>
+</x:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const [cal] = await fetchCalendars(account);
+
+    expect(cal).toMatchObject({
+      slug: 'renamed',
+      displayName: 'Renamed',
+      ctag: '99',
+      order: 2,
+      supportsEvents: true,
+    });
+  });
+
+  it('detects a subscribed calendar structurally, not by loose substring', async () => {
+    const xml = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/john/holidays/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><cs:subscribed-calendar/></d:resourcetype>
+        <d:displayname>Holidays</d:displayname>
+        <cs:getctag>5</cs:getctag>
+        <cs:source><d:href>https://feed.example.com/holidays.ics</d:href></cs:source>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const [cal] = await fetchCalendars(account);
+
+    expect(cal.isSubscribed).toBe(true);
+    expect(cal.sourceUrl).toBe('https://feed.example.com/holidays.ics');
+  });
+
+  it('detects a subscription advertised as bare cs:subscribed', async () => {
+    const xml = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/john/feed/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><cs:subscribed/></d:resourcetype>
+        <d:displayname>Feed</d:displayname>
+        <cs:source><d:href>https://feed.example.com/f.ics</d:href></cs:source>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const calendars = await fetchCalendars(account);
+
+    expect(calendars).toHaveLength(1);
+    expect(calendars[0].isSubscribed).toBe(true);
+  });
+
+  it('keeps a normal calendar whose display name merely contains "subscribed" or "trash"', async () => {
+    mockFetch.mockResolvedValue({
+      status: 207,
+      text: async () => propfind('My subscribed trash talk'),
+    });
+
+    const calendars = await fetchCalendars(account);
+
+    expect(calendars).toHaveLength(1);
+    expect(calendars[0].isSubscribed).toBe(false);
+  });
 });
 
 describe('validateCredentials davUserId discovery', () => {
@@ -561,6 +767,28 @@ describe('validateCredentials davUserId discovery', () => {
 
     expect(res.davUserId).toBe('jdoe');
     expect(mockFetch.mock.calls[1][0]).toBe('https://cloud.example.com/remote.php/dav/principals/users/jdoe/');
+  });
+
+  it('parses the principal even with renamed namespace prefixes', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        status: 207, ok: true,
+        text: async () =>
+          `<x:multistatus xmlns:x="DAV:"><x:response><x:href>/remote.php/dav/</x:href><x:propstat><x:prop>` +
+          `<x:current-user-principal><x:href>/remote.php/dav/principals/users/jdoe/</x:href></x:current-user-principal>` +
+          `</x:prop></x:propstat></x:response></x:multistatus>`,
+      })
+      .mockResolvedValueOnce({
+        status: 207, ok: true,
+        text: async () =>
+          `<x:multistatus xmlns:x="DAV:" xmlns:y="urn:ietf:params:xml:ns:caldav"><x:response><x:href>/x</x:href><x:propstat><x:prop>` +
+          `<y:calendar-home-set><x:href>/remote.php/dav/calendars/jdoe/</x:href></y:calendar-home-set>` +
+          `</x:prop></x:propstat></x:response></x:multistatus>`,
+      });
+
+    const res = await validateCredentials(creds);
+
+    expect(res.davUserId).toBe('jdoe');
   });
 
   it('resolves the principal against the origin on a subdirectory install', async () => {
