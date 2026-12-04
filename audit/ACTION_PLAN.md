@@ -1,5 +1,14 @@
 # Plan d'action — audit sécurité & efficacité (décembre 2026)
 
+> **Suivi parallèle — audit CVE/durcissement** : les quick wins sécurité
+> (decode-uri-component CVE runtime, avatars non bornés, btoa non-Latin1,
+> CertTrustSheet, validation deep link import) et l'issue TLS hardening #490
+> sont trackés dans `audit/plan-cve-quickwins.md` — axes **complémentaires**
+> aux items 23-34 ci-dessous, sans recouvrement. Décisions mainteneurs
+> additionnelles suivies là-bas : #483 (cleartext=item 7), #479 (backup=item 13),
+> #490 (TLS), items 10+18.
+
+
 Consolidation des findings `audit/findings/*.md`. Échelle :
 **P0** = corriger sans délai (sécurité ou intégrité données) ·
 **P1** = planifier dans les prochains batches ·
