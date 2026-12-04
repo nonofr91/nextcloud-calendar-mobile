@@ -12,6 +12,11 @@ D = dans le socle `dev` (correctif upstreamisable) · F = fork-only · C = infra
 
 | # | Finding | Action | Effort | Cible |
 |---|---------|--------|--------|-------|
+> **État d'avancement (batch sec-1, 2026-12)** — items 1, 2, 3, 4 corrigés :
+> - Item 1 (XSS WebView) → PR upstream [#462](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/pull/462) + miroir review fork #62/#63 clean
+> - Items 2+3 (foldLine UTF-8 + chirurgie ICS ancrée, escaping CR/params) → PR upstream [#461](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/pull/461)
+> - Item 4 (redirections) → PR fork [#64](https://github.com/nonofr91/nextcloud-calendar-mobile/pull/64) en review, upstream à suivre — correctif allé au-delà du minimum : suivi JS complet des redirections avec strip des credentials cross-origin, Android **et** iOS.
+
 | 1 | **S3-9 XSS WebView carte** — label d'événement (donnée serveur/tiers) injecté brut dans le HTML de la WebView par 2 vecteurs (`</script>` dans JSON non échappé + escapeJsString en contexte HTML) | Encoder `<` en `\u003c` dans le JSON embarqué ; escaper HTML correctement le titre ; ajouter CSP meta ; restreindre originWhitelist. Tests : fixture location piégée. | S | D — PR fix upstream directe (`fix/` — règle AGENTS : bug fix sans Penpot) |
 | 2 | **S3-1 foldLine coupe UTF-8** — corruption des textes emoji/CJK/accents > 75 octets à l'écriture ICS, persistée serveur | Réécrire le folding par codepoints avec budget octets ; tests de round-trip avec emoji astraux. | S | D — PR upstream |
 | 3 | **S3-2 chirurgie ICS regex non ancrées** — `END:VEVENT` dans un texte utilisateur casse la structure du fichier lors des éditions de série | Tokenizer les lignes (unfold) et opérer sur indices de lignes ; ou ancrer `^`/`$` multiline. Tests avec description contenant les mots-clés. | M | D — PR upstream |

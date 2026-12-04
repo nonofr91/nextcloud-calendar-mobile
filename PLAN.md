@@ -161,5 +161,23 @@ contournant le consentement cleartext (P0), subscriptions re-téléchargées en 
 à chaque sync (P1). Positif : aucune CVE runtime, aucun secret dans l'historique,
 moteur de synchro et attachments exemplaires, les PRs ouvertes ne régressent rien.
 
-**Prochaine étape** : arbitrer le batch sec-1 (P0) — cibler upstream en PRs `fix/`
-séparées ou groupées selon préférence mainteneurs (Discussion #257).
+**Batch sec-1 exécuté (2026-12-04)** — les 4 P0 sont corrigés en 3 PRs `fix/`
+depuis origin/dev, validées par review automatique Devin sur le fork avant
+upstream (workflow fork-first) :
+- upstream #461 — ICS : folding UTF-8 safe (75 octets continuation-aware),
+  chirurgie de série ancrée début/fin de ligne, escaping CR + injection de
+  paramètres attendee. 12 tests hostiles, 1521/1521 verts.
+- upstream #462 — XSS WebView carte : `<` encodé `\\u003c` dans le JSON embarqué,
+  escaper HTML dédié pour le titre, méta CSP restrictive. 6 tests hostiles.
+- fork #64 (upstream à créer après review) — redirections re-validées hop par
+  hop en JS : cleartext re-consenté sur la cible, pins corrects par host,
+  Authorization/Cookie strippés cross-origin, no-follow natif Android+iOS.
+  Build Kotlin validé ; compile Swift à valider sur CI/mac avant merge.
+
+Workflow retenu : PR miroir sur fork `[review-mirror]` pour le cycle Devin
+Review, upstream mise à jour par la même branche — ne jamais merger le miroir.
+
+**Prochaine étape** : batch sec-2 (item 11 `.gitleaks.toml` cassé + P1 :
+conditional GET subscriptions, maxBodyBytes sync, permissions RECORD_AUDIO /
+SYSTEM_ALERT_WINDOW inutilisées) — ou attendre le retour mainteneurs sur
+#461/#462 pour calibrer la forme.
