@@ -33,7 +33,12 @@ D = dans le socle `dev` (correctif upstreamisable) · F = fork-only · C = infra
 > - Item 20 (logs d'URLs) → PR upstream [#473](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/pull/473), review clean — logger central avec scrub des URLs en release (hostnames, chemins DAV `/remote.php/dav/calendars/<user>/`), migration des ~20 fichiers hors `console.*` nu, 9 tests de scrubbing
 > - Item 19 (watchdog sans cancellation) → PR upstream [#474](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/pull/474) — registre de requêtes in-flight par `requestId` côté natif (Android `Call.cancel()`, iOS `URLSessionDataTask.cancel()` nettoyé dans `didCompleteWithError`), `trustedFetch` génère l'id et annule quand le watchdog tire. **Incident de session documenté** : un checkout avec arbre sale a balayé le wiring JS dans le commit de la branche ICS — contamination croisée détectée par Devin Review des DEUX côtés (findings miroir) et réparée par commits dédiés ; leçon : ne jamais checkout entre branches avec du travail non commité
 >
-> Reste du plan : item 12 (parsing XML regex-fragile, chantier M-L à cadrer), items bloqués par décision externe (7 maquettes Penpot réalisables, 10/13/18 discussions mainteneurs à ouvrir, 21 instrumentation préparatoire).
+> Reste du plan : item 12 (parsing XML regex-fragile, chantier M-L à cadrer), items bloqués par décision externe (7 maquettes Penpot réalisables, 21 instrumentation préparatoire).
+>
+> **Discussions mainteneurs ouvertes (2026-12-04)** — les 3 items en attente de décision sont maintenant entre les mains des mainteneurs :
+> - Item 10 (recherche pleine table) → [Discussion #475](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/discussions/475) — projection SQL allégée vs borne d'horizon vs les deux
+> - Item 13 (backup Google de la DB) → [Discussion #476](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/discussions/476) — exclusion des backups vs documentation privacy
+> - Item 18 (ESLint) → [Discussion #477](https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/discussions/477) — config minimale react-hooks + no-floating-promises
 >
 >
 > **Itérations Devin Review (2026-12-04, 2e passe)** — tous les findings traités :
