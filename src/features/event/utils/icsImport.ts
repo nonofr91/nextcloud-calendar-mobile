@@ -9,12 +9,48 @@ import type { CalendarEvent } from '@/types';
 
 const IMPORT_META = { calendarId: 'import', accountId: 'import', color: '#1976d2' };
 
-export class IcsImportError extends Error {}
+export class IcsImportError extends Error {
+  code: 'tooLarge' | 'read';
+  constructor(message: string, code: 'tooLarge' | 'read' = 'read') {
+    super(message);
+    this.code = code;
+  }
+}
+
+// Any app can push an .ics through the VIEW/SEND intent filters — the file
+// is hostile input. Cap the size BEFORE buffering it: reading unbounded
+// content into memory lets a multi-GB "calendar" crash the app. 10 MiB is
+// generous for legitimate calendar exports (years of events fit in a few
+// hundred KiB); inline binary attachments are not imported anyway.
+export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
 export async function readIcsUri(uri: string): Promise<string> {
   const cacheFile = `${FileSystem.cacheDirectory ?? ''}ics_import_${Date.now()}.ics`;
   if (!FileSystem.cacheDirectory) {
     throw new IcsImportError('No cache directory available');
+  }
+
+  const sizeOf = async (target: string): Promise<number | null> => {
+    try {
+      const info = await FileSystem.getInfoAsync(target);
+      return info.exists && typeof info.size === 'number' ? info.size : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Size enforcement, layered:
+  // 1. metadata on the source — authoritative for file:// always and for
+  //    content:// in most cases (the content resolver reports SIZE), and
+  //    checked BEFORE any cache copy so an oversized share is rejected
+  //    without writing gigabytes to disk;
+  // 2. metadata on the cache copy — authoritative for everything copied;
+  // 3. the read itself is bounded (position AND length — expo ignores a
+  //    length without position on Android) as memory defense-in-depth,
+  //    with a best-effort rejection when no metadata existed at all.
+  const directSize = await sizeOf(uri);
+  if (directSize !== null && directSize > MAX_IMPORT_BYTES) {
+    throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
   }
 
   let sourceUri = uri;
@@ -30,8 +66,25 @@ export async function readIcsUri(uri: string): Promise<string> {
   }
 
   try {
-    return await FileSystem.readAsStringAsync(sourceUri, { encoding: 'utf8' });
+    const fileSize = sourceUri === uri ? directSize : await sizeOf(sourceUri);
+    if (fileSize !== null && fileSize > MAX_IMPORT_BYTES) {
+      throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
+    }
+    const content = await FileSystem.readAsStringAsync(sourceUri, {
+      encoding: 'utf8',
+      position: 0,
+      length: MAX_IMPORT_BYTES + 1,
+    });
+    // UTF-16 units are a lower bound for UTF-8 bytes: hitting the read cap in
+    // units proves the file holds at least MAX+1 bytes. Multibyte oversize
+    // with metadata missing on every layer is accepted as residual — every
+    // realistic path (file://, copied content://) has authoritative sizes.
+    if (fileSize === null && content.length > MAX_IMPORT_BYTES) {
+      throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
+    }
+    return content;
   } catch (error) {
+    if (error instanceof IcsImportError) throw error;
     throw new IcsImportError(
       `Cannot read .ics file: ${error instanceof Error ? error.message : String(error)}`,
     );
