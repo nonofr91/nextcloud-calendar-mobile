@@ -1,4 +1,5 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
+import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, DAV_RESPONSE_MAX_BYTES } from '../../src/services/nextcloud/caldav';
+import { TlsTrust } from '../../src/services/shared/nativeTlsTrust';
 import type { Account, CalendarMeta } from '../../src/types';
 
 const account: Account = {
@@ -138,6 +139,53 @@ describe('syncCollection', () => {
   });
 });
 
+describe('response size caps', () => {
+  const range = { s: new Date('2026-08-01T00:00:00Z'), e: new Date('2026-09-01T00:00:00Z') };
+  const nativeReq = TlsTrust.request as jest.Mock;
+
+  beforeEach(() => {
+    nativeReq.mockClear();
+  });
+
+  it('caps REPORT responses at the transport layer', async () => {
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ status: 207, text: async () => '<d:multistatus xmlns:d="DAV:"/>' }));
+
+    await fetchEvents(account, targetCalendar, range.s, range.e).catch(() => {});
+
+    expect(nativeReq).toHaveBeenCalled();
+    for (const call of nativeReq.mock.calls) {
+      expect(call[0].maxBodyBytes).toBe(DAV_RESPONSE_MAX_BYTES);
+    }
+  });
+
+  it('caps multiget responses at the transport layer', async () => {
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ status: 207, text: async () => '<d:multistatus xmlns:d="DAV:"/>' }));
+
+    await fetchEventsByHrefs(account, targetCalendar, ['https://cloud.example.com/cal/1.ics'], range.s, range.e);
+
+    expect(nativeReq).toHaveBeenCalled();
+    expect(nativeReq.mock.calls[0][0].maxBodyBytes).toBe(DAV_RESPONSE_MAX_BYTES);
+  });
+
+  it('caps subscription feed downloads at the transport layer', async () => {
+    const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:sub-1\r\nSUMMARY:Holiday\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, status: 200, text: async () => ics }));
+
+    const subCal: CalendarMeta = {
+      ...targetCalendar,
+      isSubscribed: true,
+      sourceUrl: 'https://feeds.example.com/holidays.ics',
+    };
+    await fetchEvents(account, subCal, range.s, range.e);
+
+    expect(nativeReq).toHaveBeenCalled();
+    expect(nativeReq.mock.calls[0][0].maxBodyBytes).toBe(DAV_RESPONSE_MAX_BYTES);
+  });
+});
+
 describe('fetchEvents', () => {
   const range = { s: new Date('2026-08-01T00:00:00Z'), e: new Date('2026-09-01T00:00:00Z') };
   const respFor = (ics: string, path: string) =>
@@ -241,6 +289,48 @@ describe('fetchEventsByHrefs', () => {
     expect(body).toContain('<d:href>/p/a.ics</d:href>');
     expect(events.map((e) => e.uid)).toEqual(['a']);
     expect(returnedHrefs).toEqual(new Set(['https://cloud.example.com/p/a.ics']));
+  });
+
+  it('halves an oversized batch instead of failing the sync', async () => {
+    const tooLarge = Object.assign(new Error('response body exceeds limit'), { code: 'RESPONSE_TOO_LARGE' });
+    const nativeReq = TlsTrust.request as jest.Mock;
+    // the initial 4-href batch blows the cap; both halves then succeed
+    nativeReq.mockImplementationOnce(() => Promise.reject(tooLarge));
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      const paths = [...body.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map((m) => m[1]);
+      const inner = paths
+        .map((p2) => respFor(p2, p2.split('/').pop()!.replace('.ics', '')))
+        .join('');
+      return Promise.resolve({
+        status: 207,
+        text: async () => `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${inner}</d:multistatus>`,
+      });
+    });
+
+    const hrefs = ['a', 'b', 'c', 'd'].map((h) => `https://cloud.example.com/p/${h}.ics`);
+    const { events } = await fetchEventsByHrefs(account, cal, hrefs, range.s, range.e);
+
+    expect(events.map((e) => e.uid).sort()).toEqual(['a', 'b', 'c', 'd']);
+    // 1 failed batch of 4 + 2 halves of 2
+    const sizes = mockFetch.mock.calls.map(
+      (c) => [...(c[1].body as string).matchAll(/<d:href>/g)].length,
+    );
+    expect(sizes).toEqual([2, 2]);
+  });
+
+  it('still fails when a single object exceeds the cap', async () => {
+    const tooLarge = Object.assign(new Error('response body exceeds limit'), { code: 'RESPONSE_TOO_LARGE' });
+    const nativeReq = TlsTrust.request as jest.Mock;
+    const original = nativeReq.getMockImplementation();
+    nativeReq.mockImplementation(() => Promise.reject(tooLarge));
+    try {
+      await expect(
+        fetchEventsByHrefs(account, cal, ['https://cloud.example.com/p/a.ics'], range.s, range.e),
+      ).rejects.toThrow();
+    } finally {
+      if (original) nativeReq.mockImplementation(original);
+    }
   });
 
   it('splits into multiple requests above MULTIGET_BATCH', async () => {

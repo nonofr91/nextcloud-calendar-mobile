@@ -2,7 +2,7 @@ import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
-import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import { trustedFetch, type TrustedResponse, ResponseTooLargeError } from '../shared/trustedFetch';
 
 function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
   return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
@@ -64,10 +64,19 @@ function splitResponses(xml: string): string[] {
   return chunks;
 }
 
+// REPORT/multiget responses aggregate whole calendar collections server-side:
+// a pathological object (huge description, inline base64 attachment) or a
+// hostile server can grow them without bound. Cap at the transport layer —
+// the native client streams the body and aborts past the limit instead of
+// buffering it all into memory. 20 MiB is orders of magnitude above any
+// legitimate response seen in practice; the cap exists to stop OOM, not
+// legitimate data.
+export const DAV_RESPONSE_MAX_BYTES = 20 * 1024 * 1024;
+
 async function davFetch(
   url: string,
   account: Pick<Account, 'username' | 'appPassword'>,
-  options: { method?: string; headers?: Record<string, string>; body?: string; maxRetries?: number }
+  options: { method?: string; headers?: Record<string, string>; body?: string; maxRetries?: number; maxBodyBytes?: number }
 ): Promise<TrustedResponse> {
   return trustedFetch(url, {
     method: options.method,
@@ -75,6 +84,7 @@ async function davFetch(
     body: options.body,
     timeoutMs: 20000,
     maxRetries: options.maxRetries ?? 2,
+    maxBodyBytes: options.maxBodyBytes ?? DAV_RESPONSE_MAX_BYTES,
   });
 }
 
@@ -365,6 +375,7 @@ export async function fetchEvents(
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
             headers: sameOrigin ? { Authorization: basicAuth(account) } : undefined,
+            maxBodyBytes: DAV_RESPONSE_MAX_BYTES,
         });
         if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
         const icsText = await r.text();
@@ -556,12 +567,33 @@ export async function fetchEventsByHrefs(
     );
   };
 
+  // A whole batch can legitimately exceed the response cap when its events
+  // carry inline attachments — failing it outright would stall the sync
+  // forever (the sync token never advances past the batch). Halve the batch
+  // until each part fits; a single object over the cap is genuinely
+  // pathological and still fails.
+  const fetchBatchAdaptive = async (batch: string[]): Promise<CalendarEvent[]> => {
+    try {
+      return await fetchBatch(batch);
+    } catch (e) {
+      if (!(e instanceof ResponseTooLargeError) || batch.length <= 1) throw e;
+      const mid = Math.ceil(batch.length / 2);
+      // Sequential on purpose: batches already run MULTIGET_CONCURRENCY-wide
+      // in the outer loop, and every in-flight response is buffered in native
+      // memory up to the cap. Fanning splits out in parallel would multiply
+      // that peak — the exact memory pressure the cap exists to prevent.
+      const left = await fetchBatchAdaptive(batch.slice(0, mid));
+      const right = await fetchBatchAdaptive(batch.slice(mid));
+      return [...left, ...right];
+    }
+  };
+
   for (let i = 0; i < hrefs.length; i += MULTIGET_BATCH * MULTIGET_CONCURRENCY) {
     const windowTasks: Promise<CalendarEvent[]>[] = [];
     for (let j = 0; j < MULTIGET_CONCURRENCY; j++) {
       const start = i + j * MULTIGET_BATCH;
       if (start >= hrefs.length) break;
-      windowTasks.push(fetchBatch(hrefs.slice(start, start + MULTIGET_BATCH)));
+      windowTasks.push(fetchBatchAdaptive(hrefs.slice(start, start + MULTIGET_BATCH)));
     }
     const results = await Promise.all(windowTasks);
     for (const r of results) out.push(...r);
