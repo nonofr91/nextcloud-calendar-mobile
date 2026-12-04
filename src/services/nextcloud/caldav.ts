@@ -237,12 +237,22 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       /<\w+:supported-calendar-component-set[^>]*>([\s\S]*?)<\/\w+:supported-calendar-component-set>/,
     );
 
-    const isDeckBoard = /app-generated--deck/i.test(path);
+    const isDeckBoard = /\/app-generated--deck--board-[^/]+\/?$/.test(path);
+    // Absent metadata means UNKNOWN, not supported: terse servers omit the
+    // component set entirely, and some of them reject VTODO REPORTs on
+    // event-only collections. Conflating the two would make task support
+    // look affirmative and turn a rejected VTODO query into a hard failure
+    // that blocks event sync (see fetchEvents).
     const supportsEvents = isDeckBoard
       ? false
       : compSetMatch
         ? /name="VEVENT"/i.test(compSetMatch[1])
-        : true;
+        : undefined;
+    const supportsTasks = isDeckBoard
+      ? true
+      : compSetMatch
+        ? /name="VTODO"/i.test(compSetMatch[1])
+        : undefined;
 
     calendars.push({
       id: calFullUrl,
@@ -256,6 +266,7 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       isReadOnly,
       sourceUrl,
       supportsEvents,
+      supportsTasks,
       order,
       isShared,
     });
@@ -381,17 +392,43 @@ export async function fetchEvents(
             .map((e) => ({ ...e, uid: stableSubscriptionUid(e) }));
     }
 
+    // Honor supported-calendar-component-set: a calendar advertising only
+    // VEVENT (most of them) should not pay for a doomed VTODO REPORT, and a
+    // VTODO-only surface (Deck boards) should not pay for the VEVENT one.
+    // Absent metadata (older rows, terse servers) keeps the legacy behavior —
+    // and so does contradictory metadata (both explicitly false): never skip
+    // a REPORT unless the other component is explicitly allowed.
+    const skipVevents = calendar.supportsEvents === false && calendar.supportsTasks !== false;
+    const skipVtodos = calendar.supportsTasks === false && calendar.supportsEvents !== false;
     const [vevents, vtodos] = await Promise.all([
-        reportCalendarObjects(
-            account,
-            calendar,
-            'VEVENT',
-            start,
-            end,
-            true,
-            calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
-        ),
-        reportCalendarObjects(account, calendar, 'VTODO', start, end, false),
+        skipVevents
+            ? []
+            : reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VEVENT',
+                  start,
+                  end,
+                  true,
+                  calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
+              ),
+        skipVtodos
+            ? []
+            : // VTODO is required whenever the calendar explicitly supports
+              // tasks — not only when it is the sole REPORT: on mixed
+              // calendars (Nextcloud stores tasks in the same collections)
+              // a silently-empty VTODO result would erase every cached task
+              // on the next range sync, and a delta full-fetch would advance
+              // the token past them. Unknown support (legacy rows) stays
+              // tolerant: some servers reject VTODO on event-only collections.
+              reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VTODO',
+                  start,
+                  end,
+                  skipVevents || calendar.supportsTasks === true,
+              ),
     ]);
     return [...vevents, ...vtodos];
 }
