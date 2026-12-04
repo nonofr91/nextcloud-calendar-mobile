@@ -148,3 +148,18 @@ Mesures instrumentées émulateur (516 events, protocole 20 flings) :
 
 Chaque PR (UX ou perf) doit ouvrir avec une section « Objectif recherché » : problème observé en usage réel, conséquence utilisateur, objectif du changement et critère de réussite mesurable — avant le résumé technique. Appliqué rétroactivement aux PR #39/#43/#44/#45/#46 (fork) et #450/#451 (upstream) le 2026-11-29. Pour les batches UX : captures émulateur postées en commentaire de PR pendant la validation, avant merge (branches docs/*-screenshots) — appris à la dure : attendre le chargement complet de l'app (poll uiautomator) avant tout tap, input text adb flaky sur champs RN.
 
+
+## Audit sécurité & efficacité (2026-12-04) — branche audit/sec-perf-2026-12
+
+Audit complet mené sur fork/dev + deltas des 14 PRs upstream ouvertes.
+Livrables : `audit/README.md` (thèmes+méthode), `audit/findings/*.md` (11 fichiers),
+`audit/ACTION_PLAN.md` (22 actions priorisées P0/P1/P2), `audit/raw/` (sorties outils).
+
+**Top findings** : XSS webview carte via location d'événement (P0), foldLine ICS
+corrompant l'UTF-8 (P0), chirurgie ICS regex non ancrées (P0), redirections OkHttp
+contournant le consentement cleartext (P0), subscriptions re-téléchargées en entier
+à chaque sync (P1). Positif : aucune CVE runtime, aucun secret dans l'historique,
+moteur de synchro et attachments exemplaires, les PRs ouvertes ne régressent rien.
+
+**Prochaine étape** : arbitrer le batch sec-1 (P0) — cibler upstream en PRs `fix/`
+séparées ou groupées selon préférence mainteneurs (Discussion #257).

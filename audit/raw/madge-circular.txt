@@ -1,0 +1,4 @@
+Processed 249 files (2.4s) (99 warnings)
+
+1) src/features/search/searchModel.ts > src/features/search/searchSyntax.ts
+

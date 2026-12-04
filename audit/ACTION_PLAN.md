@@ -1,0 +1,78 @@
+# Plan d'action — audit sécurité & efficacité (décembre 2026)
+
+Consolidation des findings `audit/findings/*.md`. Échelle :
+**P0** = corriger sans délai (sécurité ou intégrité données) ·
+**P1** = planifier dans les prochains batches ·
+**P2** = opportuniste / dette technique ·
+**INFO** = décision documentée suffisante.
+
+D = dans le socle `dev` (correctif upstreamisable) · F = fork-only · C = infra/CI.
+
+## P0 — Sécurité & intégrité des données
+
+| # | Finding | Action | Effort | Cible |
+|---|---------|--------|--------|-------|
+| 1 | **S3-9 XSS WebView carte** — label d'événement (donnée serveur/tiers) injecté brut dans le HTML de la WebView par 2 vecteurs (`</script>` dans JSON non échappé + escapeJsString en contexte HTML) | Encoder `<` en `\u003c` dans le JSON embarqué ; escaper HTML correctement le titre ; ajouter CSP meta ; restreindre originWhitelist. Tests : fixture location piégée. | S | D — PR fix upstream directe (`fix/` — règle AGENTS : bug fix sans Penpot) |
+| 2 | **S3-1 foldLine coupe UTF-8** — corruption des textes emoji/CJK/accents > 75 octets à l'écriture ICS, persistée serveur | Réécrire le folding par codepoints avec budget octets ; tests de round-trip avec emoji astraux. | S | D — PR upstream |
+| 3 | **S3-2 chirurgie ICS regex non ancrées** — `END:VEVENT` dans un texte utilisateur casse la structure du fichier lors des éditions de série | Tokenizer les lignes (unfold) et opérer sur indices de lignes ; ou ancrer `^`/`$` multiline. Tests avec description contenant les mots-clés. | M | D — PR upstream |
+| 4 | **S2-1 redirections OkHttp aveugles** — contournement du consentement cleartext par redirect https→http | `followSslRedirects(false)` minimum ; idéalement remonter les 3xx au JS pour re-validation de l'URL cible. | S-M | D — module natif, PR upstream avec note de sécurité |
+
+## P1 — Sécurité & efficacité significatives
+
+| # | Finding | Action | Effort | Cible |
+|---|---------|--------|--------|-------|
+| 5 | **E2-1 subscriptions re-téléchargées intégralement à chaque sync** | Cache conditionnel ETag/If-Modified-Since + cache du corps ; mesure data avant/après. | M | D — PR perf upstream (documentée comme les autres perf PRs) |
+| 6 | **S3-7/E2-2 pas de maxBodyBytes sur sync + subscriptions** | Passer `maxBodyBytes` borné sur davFetch REPORT/multiget et fetch de flux ; erreur dédiée déjà existante (ResponseTooLargeError). | S | D — peut rejoindre la PR du #5 ou séparée |
+| 7 | **S2-2 cleartext implicite hôtes locaux sans aucun avertissement** | Avertissement une fois par host (« info » non bloquant) — l'utilisateur doit savoir que ses credentials partent en clair. | S | D — UX concernée → workflow fork Penpot d'abord |
+| 8 | **S1-1 permissions RECORD_AUDIO + SYSTEM_ALERT_WINDOW non utilisées** | Retirer du manifest/config plugins après vérification finale d'usage. | XS | D — PR upstream |
+| 9 | **S1-3 `.gitleaks.toml` cassé** — scan secrets silencieusement inopérant | Supprimer la section `[allowlist]` vide. | XS | C — PR upstream (fichier infra) |
+| 10 | **E1-1 recherche locale = table events entière en mémoire** | Projection allégée ou borne d'horizon ; à cadrer avec les mainteneurs (choix UX). | M | D/F — discussion epic d'abord (règle workflow) |
+| 11 | **S3-3/S3-4 échappements ICS incomplets** (`\r` résiduel, quotes dans paramètres) | Normaliser `\r`, stripper les `"` dans les paramètres ; compléter la matrice de tests d'échappement. | S | D — peut rejoindre la PR du #2/#3 (même fichier) |
+
+## P2 — Robustesse, dette, durcissement
+
+| # | Finding | Action | Effort | Cible |
+|---|---------|--------|--------|-------|
+| 12 | **S3-5 parsing XML regex préfixe-fragile** | Évaluer fast-xml-parser (config sans entités) ou durcir les regexes préfixe-agnostiques + fixtures multi-serveurs (Radicale/Baikal). | M-L | D — chantier à cadrer (interop, pas urgence) |
+| 13 | **S4-1 base events dans les backups Google** | Décision documentée : exclure la DB des backups OU assumer + le dire dans la doc privacy. | XS (décision) | D — discussion mainteneurs |
+| 14 | **S4-3 surface intent ICS import** | Vérifier limite de taille + confirmation utilisateur avant insertion effective ; tests fuzz ICS hostiles. | S | D |
+| 15 | **E2-3 strayUids non chunké** | Chunker comme collectByHref (200). | XS | D — PR upstream simple |
+| 16 | **E2-4 REPORT VTODO systématique** | Filtrer selon supported-calendar-component-set déjà parsé. | S | D — PR perf |
+| 17 | **S5-1 tsdav mort + deps expo à vérifier** | `yarn remove tsdav` ; trier les faux positifs depcheck expo ; déclarer les deps manquantes (expo-glass-effect, @expo/ui…). | S | D — PR hygiene |
+| 18 | **E5-1 pas d'ESLint** | Config minimale react-hooks + no-floating-promises. | S | D — discussion mainteneurs (choix d'outillage) |
+| 19 | **S2-5/E2-5 watchdog sans cancellation** | Étendre le module natif avec un cancel, ou documenter. | M | D/F |
+| 20 | **S1-2 logs d'URLs** | Logger maison avec scrub release. | S | D |
+| 21 | **E4-4 diff fantôme sérialisation attendees** | Sérialisation canonique (clés triées) si churn observé — à instrumenter d'abord. | S | D — différé |
+| 22 | **madge cycle searchModel↔searchSyntax** | Extraire les types partagés. | XS | D — opportuniste |
+
+## INFO — constats positifs (à ne pas casser)
+
+- Gestion credentials SecureStore + login QR one-time-token — modèle correct.
+- trustedFetch : limite de taille au niveau stream natif ; attachments =
+  défense en profondeur complète (HEAD → stream → décodé).
+- Expansion récurrence bornée contre les RRULE hostiles.
+- Sync engine : lanes, diff, pending protection, guards anti-corruption.
+- Aucune CVE exploitable dans le bundle runtime (toutes build-chain).
+- Aucun secret dans l'historique git ; bug report privacy-safe.
+- Duplication 0,67 % — codebase saine.
+- Les 14 PRs upstream ouvertes n'introduisent pas de régression détectée.
+
+## Séquencement proposé
+
+1. **Batch sec-1** (une PR upstream `fix/security-hardening` ou 2-3 PRs séparées
+   si les mainteneurs préfèrent) : items 1-4 + 11 — tous petits, même zone de
+  code par blocs (ics.ts ensemble, webview seul, tls-trust seul).
+   Attention : item 1 touche la feature map — vérifier si map est upstream ou
+   fork-only avant de cibler ; sinon correctif fork-first.
+2. **Batch perf-2** (upstream, aligné avec les perf PRs existantes) : items 5-6
+   + 15-16.
+3. **Batch hygiene** : items 8-9 + 17.
+4. **Discussions mainteneurs** : items 10, 13, 18 — workflow Discussions d'abord.
+5. **Fork UX** : item 7 via process Penpot.
+
+## Vérifications recommandées avant merge de chaque correctif
+
+- `yarn tsc` + `yarn jest` verts ; tests ciblés nouveaux pour chaque fix
+  (fixtures hostiles : ICS piégé, location XSS, RRULE hostile).
+- Les fixes ICS : round-trip Nextcloud obligatoire (règle projet).
+- Item 4 (natif) : build émulateur + test contre serveur de test avec redirect.
